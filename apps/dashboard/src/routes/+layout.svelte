@@ -1,7 +1,7 @@
 <script lang="ts">
   import '../app.css';
   import { onMount } from 'svelte';
-  import { goto, onNavigate, replaceState } from '$app/navigation';
+  import { afterNavigate, goto, onNavigate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { Toaster } from '$lib/components/ui/sonner/index.js';
   import PageGrain from '$lib/components/brand/PageGrain.svelte';
@@ -55,16 +55,11 @@
     if (pending && pending !== '/' && page.url.pathname === '/') void goto(pending);
   });
 
+  /** Whether the `?org=` landing is to leave the address once the router has started. */
+  let landingToClean = false;
+
   onMount(() => {
     document.getElementById('splash')?.remove();
-
-    // The landing a hub tool card named (`?org=…`) was applied by the root
-    // load: off the address now, so a reload or a copied link does not
-    // re-select it (PRDCT-3321). Signed-out visitors keep it — the login
-    // bounce carries it to the callback.
-    if (data?.me && readOrgLanding(page.url.searchParams)) {
-      replaceState(withoutOrgLanding(`${page.url.pathname}${page.url.search}${page.url.hash}`), page.state);
-    }
 
     // SL-4 hint-watch: on bootstrap + every visibilitychange→visible
     // (throttled), a signed-in ssoOnly user whose hub hint cookie vanished
@@ -82,7 +77,34 @@
       if (document.visibilityState === 'visible') watch.check();
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // The landing a hub tool card named (`?org=…`) was applied by the root
+    // load: off the address once the router has started (afterNavigate
+    // below), so a reload or a copied link does not re-select it
+    // (PRDCT-3321). Signed-out visitors keep it — the login bounce carries
+    // it to the callback.
+    landingToClean = Boolean(data?.me && readOrgLanding(page.url.searchParams));
+
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  });
+
+  // The landing leaves the address once the first navigation is over. A hub
+  // tool card opens the tool cold: there onMount runs while SvelteKit still
+  // builds its root, and `replaceState` then rewrites the address and throws
+  // in production, which left the hint-watch above unarmed (PRDCT-5732). The
+  // address is read again here: the return-to-origin above may have moved
+  // the app on before that navigation ended, and a page it reached carries
+  // no landing. A cleanup that fails all the same leaves the address as it
+  // is, nothing more.
+  afterNavigate(() => {
+    if (!landingToClean) return;
+    landingToClean = false;
+    if (!readOrgLanding(page.url.searchParams)) return;
+    try {
+      replaceState(withoutOrgLanding(`${page.url.pathname}${page.url.search}${page.url.hash}`), page.state);
+    } catch {
+      // the landing stays in the address: a reload selects its organization again, nothing more
+    }
   });
 </script>
 
