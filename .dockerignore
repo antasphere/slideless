@@ -1,0 +1,19 @@
+**/node_modules
+**/dist
+**/build
+**/.svelte-kit
+**/.turbo
+.git
+.github
+.env
+.env.*
+data
+# docs/ ships in the image (chassis 1.8.0, PRDCT-4098: GET /docs-source answers it). `*.md`
+# matches the root's documents only, so README, AGENTS and the rest stay out.
+*.md
+apps/server/public/*
+# the browser suite and what it writes: never in the image, and a spec edit must not rebuild it
+apps/dashboard/e2e
+**/test-results
+**/playwright-report
+.tmp

@@ -1,0 +1,32 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+
+# The pins pnpm applies to the whole tree. They live HERE: pnpm 10 no longer reads
+# `pnpm.overrides` from package.json (it warned on every call and ignored the block,
+# so the lockfile alone held them). The Better Auth ones are ADR 001.
+overrides:
+  # One zod in the tree, the version the chassis is built against: a schema composed across two
+  # zod copies fails at runtime and in tsc (2026-10-10). CVE-2023-54404 (zod < 4.6.6, HIGH): 4.6.6,
+  # the chassis's since 1.6.0, declared ^4.6.6 where the tool declares it; 2026-10-28.
+  zod: '4.6.6'
+  '@hono/zod-openapi': '1.4.0'
+  better-auth@1.6.22>@better-auth/core: '1.6.22'
+  '@better-auth/oauth-provider@1.6.22>@better-auth/core': '1.6.22'
+  better-call@1.3.7>@better-fetch/fetch: '1.3.1'
+  fast-uri@3: '>=3.1.5'
+  fast-uri@4: '>=4.1.4'
+  ip-address@10: '>=10.3.1'
+  nanoid@3: '>=3.3.18'
+  nodemailer@9: '>=10.0.6'
+  nanoid@5: '>=5.1.16'
+  postcss@8: '>=8.5.18'
+  proxy-addr@2: '>=2.0.8'
+  # CVE-2026-111181 (body-parser >= 2.0.0 < 2.4.0, HIGH): reached through the MCP SDK's express; 2026-10-28.
+  'body-parser@2': '>=2.4.0'
+  # One MCP SDK in the tree, the chassis's (1.0.2 depends on 1.32.1, past CVE-2026-104850); the tool's own
+  # 1.29.0 declaration is never edited in a tool, so the override moves the resolution
+  '@modelcontextprotocol/sdk': '1.32.1'

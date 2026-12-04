@@ -1,0 +1,300 @@
+name: Release
+
+# DISABLED IN THE TEMPLATE.
+# When enabled, this workflow builds the image, pushes it to ghcr.io, cuts the GitHub release and dispatches the roll to the repository the variable FLEET_REPO names (antasphere/infra, the fleet, by default; antasphere/team-stack for an internal tool).
+# The template publishes, deploys and dispatches nothing: the only trigger left is a manual
+# run, and every job carries `if: ${{ false }}`, so a manual run does nothing either.
+# A new tool re-enables it by restoring the original trigger below and removing the job guards:
+#
+#   on:
+#     push:
+#       branches: [prod]
+#       # A promotion that touches nothing but the public docs and the self-hosting
+#       # distribution files is not a product release: no image to build, no fleet
+#       # to roll. Those paths have their own publishers (docs-notify.yml,
+#       # hostinger-pages.yml). Any product file in the same push still releases —
+#       # paths-ignore only skips when EVERY changed file matches.
+#       paths-ignore:
+#         - 'docs/**'
+#         - 'deploy/**'
+#         - 'scripts/hostinger-template.test.mjs'
+#         - 'scripts/hostinger-smoke.mjs'
+#         - '.github/workflows/hostinger-pages.yml'
+#         - '.github/workflows/docs-notify.yml'
+#         - '.github/workflows/docs-notify-release.yml'
+#
+# No tag trigger (PRDCT-3592): the version's aliases (X.Y.Z, X.Y, X, latest) ride on the
+# prod push itself when the v-tag on origin points at the promoted commit, which
+# `pnpm release --push` guarantees; a tag push rebuilt the same image a second time.
+on: workflow_dispatch
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  # The version must have MOVED (PRDCT-2340). The image reports its version
+  # intrinsically and the fleet probe asserts it live, which proves nothing
+  # when the number never changes: a prod push whose package version already
+  # carries a v-tag on another commit is a forgotten `pnpm release` and would
+  # ship a lookalike of that release. Twenty seconds, first, so a doomed run
+  # never spends the smoke's ten minutes. The guard asks ORIGIN for the tag
+  # (`git ls-remote`), so the shallow checkout below cannot hide a tag from it;
+  # a checkout with no origin makes it refuse rather than pass on missing data.
+  # That read goes through the token actions/checkout persists in the git
+  # config (its default, persist-credentials: true): switching that off turns
+  # the guard into a hard failure on every push, not into a silent pass.
+  version-guard:
+    if: ${{ false }} # disabled in the template
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the guard reads the remote's tags, nothing more
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/release.mjs guard
+
+  # The image must prove itself end-to-end before anything is published:
+  # build once for the runner arch, drive the real HTTP flow, restart, check
+  # persistence — then scan it. Publish runs only after both gates.
+  e2e-smoke:
+    if: ${{ false }} # disabled in the template
+    runs-on: ubuntu-latest
+    needs: [version-guard]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (runner arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: slideless-smoke:test
+          build-args: ALPINE_UPGRADE_AT=${{ github.run_id }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Compose up + exercise the platform flow
+        run: |
+          set -euo pipefail
+          export APP_IMAGE=slideless-smoke:test
+          METRICS_TOKEN="$(openssl rand -hex 16)"
+          DOCS_SOURCE_TOKEN="$(openssl rand -hex 24)"
+          SETUP_TOKEN="$(openssl rand -hex 16)"
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "METRICS_TOKEN=$METRICS_TOKEN"
+            echo "DOCS_SOURCE_TOKEN=$DOCS_SOURCE_TOKEN"
+            echo "SETUP_TOKEN=$SETUP_TOKEN"
+          } > .env
+          docker compose up -d --no-build --wait --wait-timeout 120
+
+          BASE=http://localhost:3000
+          curl -sf "$BASE/healthz" >/dev/null
+          curl -sf "$BASE/readyz" >/dev/null
+
+          # The image carries its docs (chassis 1.8.0, PRDCT-4098), read only by a
+          # direct peer holding DOCS_SOURCE_TOKEN: no bearer is a 401; the bearer
+          # reads the nav's groups and a page's markdown; a proxy header with the
+          # bearer is the 404. The page's own file name (`index.md`, on disk in
+          # the image) is not a listed page: its 404 rules out a lookup that
+          # serves whatever file the path names (the lookup by the nav's set
+          # alone is pinned by the chassis's own tests, since the image has no
+          # unlisted page to ask for); a dot segment is normalised before routing
+          # and lands on the catch-all 404, which proves only that nothing under
+          # the path falls through to the dashboard.
+          DOCS_AUTH="authorization: Bearer $DOCS_SOURCE_TOKEN"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/docs-source")" = 401
+          curl -sf -H "$DOCS_AUTH" "$BASE/docs-source" | jq -e '.groups | length > 0' >/dev/null
+          # The body lands in a file first: a reader that stops early (head, grep -q) closes the
+          # pipe under curl, which then exits 23 under pipefail: a race that failed a tool's smoke.
+          curl -sf -H "$DOCS_AUTH" "$BASE/docs-source/pages/index" -o /tmp/smoke-index.md
+          head -n 1 /tmp/smoke-index.md | grep -q '^# '
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$DOCS_AUTH" -H 'X-Forwarded-For: 1.2.3.4' "$BASE/docs-source")" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$DOCS_AUTH" "$BASE/docs-source/pages/index.md")" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$DOCS_AUTH" --path-as-is "$BASE/docs-source/pages/../package.json")" = 404
+
+          # The image reports its own intrinsic version (PRDCT-1844): this
+          # build got NO build args, so the served version must be the baked
+          # package version — never "dev"/"next" or any CI string.
+          PKG_VERSION="$(node -p "require('./apps/server/package.json').version")"
+          curl -sf "$BASE/api/v1/instance" | jq -e --arg v "$PKG_VERSION" '.version == $v' >/dev/null
+
+          # setup → 201, second → 410
+          curl -sf -X POST "$BASE/api/v1/setup" -H 'content-type: application/json' \
+            -d '{"instanceName":"Smoke","owner":{"email":"smoke@test.io","name":"Smoke","password":"smoke-password-1234"},"setupToken":"'"$SETUP_TOKEN"'"}' >/dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/setup" -H 'content-type: application/json' \
+            -d '{"instanceName":"X","owner":{"email":"x@test.io","name":"X","password":"xxxxxxxxxxxxxx"},"setupToken":"'"$SETUP_TOKEN"'"}')
+          [ "$code" = "410" ]
+
+          # sign in → mint key → Bearer curl → audit shows the key identity
+          curl -sf -c /tmp/smoke.txt -X POST "$BASE/api/v1/auth/sign-in/email" -H 'content-type: application/json' \
+            -d '{"email":"smoke@test.io","password":"smoke-password-1234"}' >/dev/null
+          KEY=$(curl -sf -b /tmp/smoke.txt -X POST "$BASE/api/v1/api-keys" -H 'content-type: application/json' \
+            -d '{"name":"smoke","scopes":["presentations:read"]}' | jq -r '.key')
+          curl -sf -H "authorization: Bearer $KEY" "$BASE/api/v1/me" | jq -e '.via == "api_key"' >/dev/null
+          curl -sf -b /tmp/smoke.txt "$BASE/api/v1/audit?limit=20" | jq -e '[.entries[].actorVia] | index("api_key") != null' >/dev/null
+
+          # metrics scrapeable (token-gated by default: unset METRICS_TOKEN
+          # means 401 — the smoke seeds one into .env and presents it here)
+          curl -sf -H "authorization: Bearer $METRICS_TOKEN" "$BASE/metrics" -o /tmp/smoke-metrics.txt
+          grep -q http_request_duration_seconds_bucket /tmp/smoke-metrics.txt
+
+          # restart persistence: data survives, readiness flips back
+          docker compose restart app
+          sleep 8
+          curl -sf "$BASE/readyz" >/dev/null
+          curl -sf -H "authorization: Bearer $KEY" "$BASE/api/v1/me" | jq -e '.user.email == "smoke@test.io"' >/dev/null
+
+          docker compose down -v
+
+  vuln-scan:
+    if: ${{ false }} # disabled in the template
+    runs-on: ubuntu-latest
+    needs: [version-guard]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (runner arch)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: slideless-scan:test
+          build-args: ALPINE_UPGRADE_AT=${{ github.run_id }}
+          cache-from: type=gha
+      # Run Trivy from its own container rather than the marketplace action,
+      # whose binary-installer step is flaky on GitHub runners. GITHUB_TOKEN
+      # authenticates the vuln-DB pull from ghcr.io to dodge rate limits.
+      - name: Trivy scan (HIGH+CRITICAL gate)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" \
+            -e TRIVY_USERNAME=${{ github.actor }} \
+            -e TRIVY_PASSWORD=${{ secrets.GITHUB_TOKEN }} \
+            aquasec/trivy:latest image \
+              --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln \
+              --ignorefile /.trivyignore.yaml \
+              --exit-code 1 --no-progress \
+              slideless-scan:test
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [e2e-smoke, vuln-scan]
+    # First-publish gate: set the repository variable RELEASE_ENABLED=true
+    # (Settings → Secrets and variables → Actions → Variables) to arm
+    # publishing. Until then the smoke + scan gates still run on every push.
+    if: ${{ false }} # disabled in the template; was: vars.RELEASE_ENABLED == 'true'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      # The version is intrinsic (PRDCT-1844): the image bakes it in from
+      # package.json, and apps/server's copy must agree (the unit-suite drift
+      # pin does not run here, so this binds them). The version's aliases
+      # (X.Y.Z, X.Y, X, latest) are published on THIS push when the v-tag on
+      # origin points at this very commit: `pnpm release --push` tags before the
+      # promotion, so a released commit carries its aliases from the first
+      # build and a tag push builds nothing (PRDCT-3592). A promotion without
+      # the tag gets `next` and `sha-…` alone and says so.
+      - name: The version and its aliases
+        id: aliases
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          server="$(node -p "require('./apps/server/package.json').version")"
+          if [ "$version" != "$server" ]; then
+            echo "::error::package.json ${version} vs apps/server/package.json ${server} — both must agree; run pnpm release"
+            exit 1
+          fi
+          tagged="$(git ls-remote --tags origin "refs/tags/v${version}^{}" | cut -f1)"
+          [ -n "$tagged" ] || tagged="$(git ls-remote --tags origin "refs/tags/v${version}" | cut -f1)"
+          if [ "$tagged" = "$GITHUB_SHA" ]; then
+            major="${version%%.*}"; rest="${version#*.}"; minor="${rest%%.*}"
+            echo "tags=${IMAGE}:${version},${IMAGE}:${major}.${minor},${IMAGE}:${major},${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+            echo "v${version} points at this commit: the aliases are published with it"
+          else
+            echo "tags=" >> "$GITHUB_OUTPUT"
+            echo "::notice::no v${version} tag on this commit (a promotion without pnpm release): next and sha- only"
+          fi
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          # prod → next + sha-…; the version's aliases come from the step above
+          tags: |
+            type=raw,value=next,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+      # amd64 only. The arm64 leg built under QEMU emulation and on 2026-09-15 it died
+      # mid-`pnpm install` with `qemu: uncaught target signal 4 (Illegal instruction) -
+      # core dumped` — and buildx never saw an error, so the step HUNG rather than
+      # failing: run 34939919865 sat on it for 1h53m until it was cancelled, with the
+      # amd64 half already CACHED in seconds. It had passed on 2026-09-12 and 09-14 by
+      # luck of which packages the emulator had to run.
+      #
+      # Nothing in production wants arm64: Cloud Run runs amd64, so the arm64 manifest
+      # served nothing. It existed for local Docker on Apple Silicon. Restoring it means
+      # a native arm64 runner (a per-platform matrix + a manifest merge), never emulation
+      # — PRDCT-2337 holds that decision.
+      - name: Build + push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.tags }}
+            ${{ steps.aliases.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ALPINE_UPGRADE_AT=${{ github.run_id }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Hand the published image to the fleet (PRDCT-2326). The roll itself lives in
+      # the fleet repository's deploy workflow, never here: this repository is going
+      # fair-code, source-available, and carries no infrastructure — no project id, no registry path,
+      # no service name — and a fork's pull request must never reach it. Only a prod
+      # BRANCH push rolls (the promotion is the decision), and the version's aliases ride
+      # on that push when its v-tag points at the commit (no tag trigger, PRDCT-3592). The
+      # credential is a GitHub App (contents: write), ONE
+      # per roll repository, each installed on its own repository alone:
+      # `antasphere-fleet-dispatch` for the fleet (antasphere/infra),
+      # `antasphere-team-dispatch` for the team stack (antasphere/team-stack); a client's
+      # own deploy repository gets its own App in the client's organization. The App's
+      # key never expires, and each run mints a one-hour token from it, scoped to the one
+      # repository this run dispatches to — the same shape as the docs-sync app in
+      # docs-notify.yml. The repository variable FLEET_REPO names that repository:
+      # `infra` (the default when unset) for a cloud tool rolled onto the fleet,
+      # `team-stack` for an internal tool rolled onto the team machine; the
+      # FLEET_DISPATCH_APP_ID/KEY secrets hold the App of THAT repository.
+      - uses: actions/create-github-app-token@v1
+        if: github.ref == 'refs/heads/prod'
+        id: fleet
+        with:
+          app-id: ${{ secrets.FLEET_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.FLEET_DISPATCH_APP_KEY }}
+          owner: antasphere
+          repositories: ${{ vars.FLEET_REPO || 'infra' }}
+      - name: Dispatch the fleet roll
+        if: github.ref == 'refs/heads/prod'
+        env:
+          GH_TOKEN: ${{ steps.fleet.outputs.token }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          FLEET_REPO: ${{ vars.FLEET_REPO || 'infra' }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg sha "$GITHUB_SHA" \
+            --arg version "$(node -p "require('./apps/server/package.json').version")" \
+            --arg image_digest "$IMAGE_DIGEST" \
+            --arg subject "$(git log -1 --format=%s)" \
+            '{event_type: "slideless-published", client_payload: {sha: $sha, version: $version, image_digest: $image_digest, subject: $subject}}' \
+            | gh api "repos/antasphere/$FLEET_REPO/dispatches" --input -
+          echo "Dispatched \`slideless-published\` for ${GITHUB_SHA:0:7} to antasphere/$FLEET_REPO" >> "$GITHUB_STEP_SUMMARY"

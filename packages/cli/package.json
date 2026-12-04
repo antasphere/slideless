@@ -1,0 +1,50 @@
+{
+  "name": "@antasphere/slideless",
+  "version": "0.0.0",
+  "description": "The command line of a Slideless instance",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/antasphere/slideless.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "slideless": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && esbuild src/bin.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/bin.js --log-level=warning --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "prepack": "npm run build && cp ../../LICENSE LICENSE",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@antasphere/chassis-cli": "2.0.0",
+    "@antasphere/chassis-contract": "2.0.0",
+    "@antasphere/chassis-sdk": "2.0.0",
+    "@antasphere/cli-core": "^0.7.0",
+    "@slideless/contract": "workspace:*",
+    "@slideless/sdk": "workspace:*",
+    "@types/node": "^22.15.0",
+    "commander": "^12.1.0",
+    "esbuild": "^0.25.0",
+    "vitest": "^3.2.0"
+  }
+}

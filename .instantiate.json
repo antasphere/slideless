@@ -1,0 +1,8 @@
+{
+  "slug": "slideless",
+  "displayName": "Slideless",
+  "domain": "slideless.antasphere.com",
+  "domainGiven": false,
+  "cliPackage": "@antasphere/slideless",
+  "cliPackageGiven": false
+}

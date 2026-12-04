@@ -1,0 +1,14 @@
+{
+  "template": {
+    "repo": "antasphere/tool-template",
+    "sha": "8b71fb65c315de04030a8bebd01f3c778c6f8114"
+  },
+  "files": {
+    ".github/workflows/ci.yml": "d367c4d5261e002a2441c5184943e0584d46f7704da51b626d907173b6633f04",
+    ".github/workflows/docs-notify-release.yml": "f6a32676c067ad7d121cc0c95f558b9011e80e185b83257d3084202b6b033771",
+    ".github/workflows/docs-notify.yml": "850f601ffb3bedd0cd5a3cd41bee019c61d82ddfd8418f532483c9a2f6979542",
+    ".github/workflows/hostinger-pages.yml": "667d358d4cae88e44e71fe00d602c68b25d38100bbcc9c8a4e2597547a5b60a7",
+    ".github/workflows/publish-cli.yml": "3a00f6a34c3e612dd52430f9baa41442afc7df5603ea8711d3a71d2c3029f9bb",
+    ".github/workflows/release.yml": "01faadb22b04d1675a26d97adc15ae0129eaf8d865b2baf64d9f977a0c380c39"
+  }
+}

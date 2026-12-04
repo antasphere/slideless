@@ -1,0 +1,349 @@
+/* =====================================================================
+   The Antasphere brand tokens — CONSTANTS + SLOTS, copied from
+   company/brand src/lib/tokens.css (the same file finance-app and
+   hiring-app carry). These never vary, whatever the recipe; a theme may
+   only write the four slot variables at the bottom.
+   ===================================================================== */
+:root {
+  /* grounds — the paper (graphite) */
+  --ground: #f7f6f4;
+  --ground-2: #f0efec;
+  --ground-3: #e8e7e3;
+
+  /* ink */
+  --ink: #1a1918;
+  --ink-soft: #333230;
+  --muted: #6c6b66;
+  --hairline: #dcdbd6;
+
+  /* the ember survives only as a focus ring */
+  --focus: #b4552f;
+
+  /* status — the semantic triplet. Success and warning are constants like
+     the ember; danger IS the ember. Softs are their washes. */
+  --ok: #2e7d52;
+  --ok-soft: #dfece3;
+  --warn: #b07d1e;
+  --warn-soft: #f4ead2;
+  --danger: #b4552f;
+  --danger-soft: #f3e1d8;
+
+  /* elevation — the four shadow steps the products use */
+  --shadow-sm: 0 1px 2px rgba(28, 25, 21, 0.05);
+  --shadow: 0 1px 3px rgba(28, 25, 21, 0.1), 0 1px 2px -1px rgba(28, 25, 21, 0.1);
+  --shadow-md: 0 4px 6px -1px rgba(28, 25, 21, 0.1), 0 2px 4px -2px rgba(28, 25, 21, 0.1);
+  --shadow-lg: 0 10px 15px -3px rgba(28, 25, 21, 0.12), 0 4px 6px -4px rgba(28, 25, 21, 0.1);
+
+  /* type — the Observatory pairing, what the website ships */
+  --display: 'Sentient', ui-serif, Georgia, 'Times New Roman', serif;
+  --display-weight: 300;
+  --display-track: -0.005em;
+  /* page-title tier — one step above section heads, so a page opens on a
+     title rather than a caption. Sections stay 19px/400. */
+  --title-size: 28px;
+  --title-weight: 500;
+  --title-track: -0.015em;
+  /* the second voice is Synonym, the website's body face (the Observatory
+     pairing settled 2026-09-12); loaded from the Fontshare CDN in app.html,
+     never from disk, because this repo is slated for the OSS cut and the
+     brand README's license rule keeps planned-public repos on the CDN */
+  --second: 'Synonym', system-ui, sans-serif;
+  /* the body face is the website's: Synonym at 450 with -0.008em (its
+     global.css); Onest, the template's face, is gone */
+  --ui: 'Synonym', system-ui, sans-serif;
+  --ui-weight: 450;
+  --ui-track: -0.008em;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* motion — the product's ONE duration and easing, mirrored from the
+     contract's MOTION_DURATION_MS / MOTION_EASING (packages/contract/src/
+     motion.ts); src/lib/motion.test.ts pins the mirror. Every popover, menu
+     and fold in the dashboard reads these two. */
+  --motion-duration: 160ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* geometry */
+  --r: 7px;
+  --r-lg: 12px;
+  /* buttons carry their own radius, settled against the Clay reference
+     (16px on a ~40px control). */
+  --r-btn: 16px;
+
+  /* control heights — every interactive control sits on this ramp, never
+     on emergent padding+line-height. sm = compact/inline, md = the default
+     field/button/rail height, lg = hero actions. */
+  --control-h-sm: 32px;
+  --control-h-md: 36px;
+  --control-h-lg: 40px;
+
+  /* the photo grade — every photograph passes through this, unchanged */
+  --photo-filter: grayscale(0.35) sepia(0.18) saturate(0.85) contrast(1.04) brightness(1.02);
+
+  /* the film grain as a repeating tile — the field engine's grain (alpha
+     0.22) reduced to an SVG turbulence square, so filled controls carry the
+     same material as the fields. Blend it `overlay` on a colored fill. */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23g)' opacity='0.3'/%3E%3C/svg%3E");
+
+  /* ------------------------------------------------------------------
+     SLOTS — the only variables a theme is allowed to write.
+     Defaults = glacier, the shipped theme.
+     ------------------------------------------------------------------ */
+  --accent: #47799a;
+  --accent-ink: #f7f4ec;
+  --accent-soft: rgba(71, 121, 154, 0.14);
+  --field-base: #e9f0f3;
+}
+
+/* =====================================================================
+   The tool's recipe (PRDCT-2439). The brand's map gives every tool a
+   ground and a theme: the template carries a Labs product's, so it sits on the
+   CREME paper (the console's warm ground scale, brand.js GROUNDS.creme)
+   and holds the DAWN theme (website recipe.ts, lab.ts). Only the ground scale and the four slots are rewritten; every
+   other constant above stays the console's.
+   ===================================================================== */
+:root {
+  --ground: #f7f4ec;
+  --ground-2: #f1ede1;
+  --ground-3: #eae5d6;
+  --ink: #1c1915;
+  --ink-soft: #35302a;
+  --muted: #6e6759;
+  --hairline: #e0daca;
+
+  /* the default look is the beige of the website's home screen (look.svelte.ts
+     `paper`); a person's pick rewrites these four from the recipe box */
+  --accent: #7a6652;
+  --accent-ink: #f7f4ec;
+  --accent-soft: rgba(122, 102, 82, 0.14);
+  --field-base: #efeeea;
+  /* the tool's deep hue (its entry in toolMarks.ts TOOL_INKS): the mark's ink */
+  --accent-deep: #8a4630;
+
+  /* A plate is content sitting on the page field: translucent paper, so the
+     field's weather shows through. Three strengths. */
+  --plate: rgb(250 247 240 / 0.62);
+  --plate-strong: rgb(251 249 243 / 0.82);
+  --plate-edge: rgb(255 255 255 / 0.6);
+  /* the strong plate's colour, opaque: what app.css mixes a held header from */
+  --plate-solid: #fbf9f3;
+  /* a bar content scrolls under: opaque, so nothing reads through it */
+  --bar: #faf7f0;
+
+  /* the phone navigation bar's height, read by the shell's bottom padding */
+  --tabbar-h: 64px;
+}
+
+/* =====================================================================
+   The person's paper (PRDCT-4189): the five brand ground scales (the
+   website's recipe GROUNDS), one block each, set by `data-paper` on <html>
+   (app.html's boot script, theme.svelte.ts setPaper). Each block rewrites
+   the seven ground-side variables, the bar (the ground lifted a touch
+   toward white) and the plates (the bar's colour at the recipe's
+   strengths, and opaque as --plate-solid). Creme repeats the recipe above exactly: no attribute and
+   `creme` read the same. `:root.dark` below is more specific than any of
+   these, so a dark reader sees the one dark set whatever the paper.
+   ===================================================================== */
+[data-paper='creme'] {
+  --ground: #f7f4ec;
+  --ground-2: #f1ede1;
+  --ground-3: #eae5d6;
+  --hairline: #e0daca;
+  --muted: #6e6759;
+  --ink-soft: #35302a;
+  --ink: #1c1915;
+  --bar: #faf7f0;
+  --plate: rgb(250 247 240 / 0.62);
+  --plate-strong: rgb(251 249 243 / 0.82);
+  --plate-edge: rgb(255 255 255 / 0.6);
+  --plate-solid: #fbf9f3;
+}
+[data-paper='graphite'] {
+  --ground: #f7f6f4;
+  --ground-2: #f0efec;
+  --ground-3: #e8e7e3;
+  --hairline: #dcdbd6;
+  --muted: #6c6b66;
+  --ink-soft: #333230;
+  --ink: #1a1918;
+  --bar: #faf9f8;
+  --plate: rgb(250 249 248 / 0.62);
+  --plate-strong: rgb(250 249 248 / 0.82);
+  --plate-edge: rgb(255 255 255 / 0.6);
+  --plate-solid: #faf9f8;
+}
+[data-paper='porcelain'] {
+  --ground: #fcfbf8;
+  --ground-2: #f5f4ef;
+  --ground-3: #edece5;
+  --hairline: #e2e0d7;
+  --muted: #716d63;
+  --ink-soft: #35322c;
+  --ink: #1c1a16;
+  --bar: #fdfcfa;
+  --plate: rgb(253 252 250 / 0.62);
+  --plate-strong: rgb(253 252 250 / 0.82);
+  --plate-edge: rgb(255 255 255 / 0.6);
+  --plate-solid: #fdfcfa;
+}
+[data-paper='stone'] {
+  --ground: #f4f1eb;
+  --ground-2: #edeae2;
+  --ground-3: #e4e0d6;
+  --hairline: #d8d3c7;
+  --muted: #716c60;
+  --ink-soft: #35322b;
+  --ink: #1c1a15;
+  --bar: #f8f6f2;
+  --plate: rgb(248 246 242 / 0.62);
+  --plate-strong: rgb(248 246 242 / 0.82);
+  --plate-edge: rgb(255 255 255 / 0.6);
+  --plate-solid: #f8f6f2;
+}
+[data-paper='fog'] {
+  --ground: #f7f8f8;
+  --ground-2: #eff1f1;
+  --ground-3: #e6e9e9;
+  --hairline: #d9dddd;
+  --muted: #666d6e;
+  --ink-soft: #2f3536;
+  --ink: #171b1c;
+  --bar: #fafafa;
+  --plate: rgb(250 250 250 / 0.62);
+  --plate-strong: rgb(250 250 250 / 0.82);
+  --plate-edge: rgb(255 255 255 / 0.6);
+  --plate-solid: #fafafa;
+}
+
+/* a reader who asked for no motion gets none: the duration goes to zero
+   everywhere the token is read */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration: 0ms;
+  }
+}
+
+/* =====================================================================
+   Dark set — lifted from Exos packages/viewer-kit/src/tokens.css (the one
+   existing dark implementation of the brand register): grounds, ink,
+   hairline, status washes and shadows inverted; SLOTS untouched; grain
+   kept. Selector is `.dark` on <html> — this app's tailwind darkMode
+   mechanism — instead of the viewer-kit's [data-theme='dark'].
+   ===================================================================== */
+:root.dark {
+  --ground: #1c1b19;
+  --ground-2: #141311;
+  --ground-3: #272623;
+  --ink: #f0eee9;
+  --ink-soft: #d8d5ce;
+  --muted: #9c9991;
+  --hairline: #33322e;
+  --focus: #d9805a;
+  --ok: #5db487;
+  --ok-soft: #1d3127;
+  --warn: #d9a646;
+  --warn-soft: #3a2f16;
+  --danger: #e07a56;
+  --danger-soft: #3d241b;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px -1px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.45), 0 2px 4px -2px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+
+  /* the tool's recipe, dark: the website's Labs section at night
+     (brand.css [data-section='labs'] dark) */
+  --ground: #1f1b17;
+  --ground-2: #171310;
+  --ground-3: #28231e;
+  --ink: #f3eee6;
+  --ink-soft: #dcd4c8;
+  --muted: #aca196;
+  --hairline: #3e362e;
+  --accent: #db7d5f;
+  --accent-ink: #2a1d15;
+  --accent-soft: rgba(219, 125, 95, 0.16);
+  --field-base: #241a12;
+  --accent-deep: #f3c7ac;
+  --plate: rgb(36 30 25 / 0.6);
+  --plate-strong: rgb(40 34 28 / 0.84);
+  --plate-solid: #28221c;
+  --plate-edge: rgb(255 255 255 / 0.07);
+  --bar: #1f1b17;
+}
+/* =====================================================================
+   Each paper at night (PRDCT-4189): creme's night above, carried to each
+   paper's own hue and chroma in OKLCH (lightness kept), so a dark reader
+   still sees the paper they picked. Creme repeats the dark set exactly.
+   Only the ground side is rewritten; the status colours, the shadows and
+   the slots stay the dark set's.
+   ===================================================================== */
+:root.dark[data-paper='creme'] {
+  --ground: #1f1b17;
+  --ground-2: #171310;
+  --ground-3: #28231e;
+  --hairline: #3e362e;
+  --muted: #aca196;
+  --ink-soft: #dcd4c8;
+  --ink: #f3eee6;
+  --bar: #1f1b17;
+  --plate: rgb(36 30 25 / 0.6);
+  --plate-strong: rgb(40 34 28 / 0.84);
+  --plate-edge: rgb(255 255 255 / 0.07);
+  --plate-solid: #28221c;
+}
+:root.dark[data-paper='graphite'] {
+  --ground: #1c1c1a;
+  --ground-2: #141412;
+  --ground-3: #242422;
+  --hairline: #383834;
+  --muted: #a4a39e;
+  --ink-soft: #d6d5d1;
+  --ink: #efefec;
+  --bar: #1c1c1a;
+  --plate: rgb(32 31 29 / 0.6);
+  --plate-strong: rgb(36 35 33 / 0.84);
+  --plate-edge: rgb(255 255 255 / 0.07);
+  --plate-solid: #242321;
+}
+:root.dark[data-paper='porcelain'] {
+  --ground: #1d1c18;
+  --ground-2: #151411;
+  --ground-3: #262420;
+  --hairline: #3a3731;
+  --muted: #a7a399;
+  --ink-soft: #d8d5cc;
+  --ink: #f1eee9;
+  --bar: #1d1c18;
+  --plate: rgb(33 31 26 / 0.6);
+  --plate-strong: rgb(37 35 30 / 0.84);
+  --plate-edge: rgb(255 255 255 / 0.07);
+  --plate-solid: #25231e;
+}
+:root.dark[data-paper='stone'] {
+  --ground: #1d1c18;
+  --ground-2: #151410;
+  --ground-3: #26241f;
+  --hairline: #3b372f;
+  --muted: #a7a397;
+  --ink-soft: #d9d5ca;
+  --ink: #f1eee7;
+  --bar: #1d1c18;
+  --plate: rgb(33 31 25 / 0.6);
+  --plate-strong: rgb(38 35 29 / 0.84);
+  --plate-edge: rgb(255 255 255 / 0.07);
+  --plate-solid: #26231d;
+}
+:root.dark[data-paper='fog'] {
+  --ground: #1a1c1d;
+  --ground-2: #121415;
+  --ground-3: #222525;
+  --hairline: #343939;
+  --muted: #9ea4a5;
+  --ink-soft: #d0d7d7;
+  --ink: #ebf0f0;
+  --bar: #1a1c1d;
+  --plate: rgb(29 32 32 / 0.6);
+  --plate-strong: rgb(32 36 36 / 0.84);
+  --plate-edge: rgb(255 255 255 / 0.07);
+  --plate-solid: #202424;
+}
