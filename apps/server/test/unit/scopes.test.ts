@@ -197,3 +197,13 @@ describe('requiredScopeFor — data-bound templates (PRDCT-3641)', () => {
     expect(requiredScopeFor(`${DECK}/upgrade`, 'POST')).toBe('presentations:write');
   });
 });
+
+describe('requiredScopeFor — the Apps page’s list stays closed to machines', () => {
+  it('GET /apps is UNLISTED for every method and every neighbouring spelling: a browser session’s alone', () => {
+    for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+      expect(requiredScopeFor('/api/v1/apps', method)).toBeNull();
+      expect(requiredScopeFor('/api/v1/apps/', method)).toBeNull();
+      expect(requiredScopeFor('/api/v1/apps/finance', method)).toBeNull();
+    }
+  });
+});
