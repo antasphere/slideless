@@ -115,7 +115,7 @@ describe('MCP names no workspace-membership surface: the project roster is the o
     const result = await mcp('tools/list');
     const names = result.tools.map((t: { name: string }) => t.name);
     // The two chassis tools, then whoami, the chassis's project, team and webhook tools, the item tools.
-    expect([...names].sort()).toEqual([
+    const expected = [
       'get_me',
       'list_files',
       'slideless_add_project_member',
@@ -150,7 +150,9 @@ describe('MCP names no workspace-membership surface: the project roster is the o
       'slideless_update_webhook',
       'slideless_webhook_events',
       'slideless_whoami'
-    ]);
+    ];
+    // Sorted on both sides: a tool's slug may sort before or after the chassis's own tool names.
+    expect([...names].sort()).toEqual([...expected].sort());
     // The only tools that name a member are the PROJECT roster's, and project
     // membership is LOCAL on a projected workspace (a project is a subgroup of
     // the workspace, its roster the tool's own on both editions), so none is
