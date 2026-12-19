@@ -12,6 +12,7 @@
      keeps the bare centred canvas for a bespoke moment (the silent SSO
      interstitial). */
   import type { Snippet } from 'svelte';
+  import { IDENTITY } from '@slideless/contract';
   import { page } from '$app/state';
   import PageField from './PageField.svelte';
   import FieldGround from './FieldGround.svelte';
@@ -49,7 +50,7 @@
   }: Props = $props();
 
   // The instance's name, from the root loader every gate page inherits.
-  const instanceName = $derived((page.data?.instance?.name as string | undefined) ?? 'Slideless');
+  const instanceName = $derived((page.data?.instance?.name as string | undefined) ?? IDENTITY.displayName);
 
   /* The left leaf is alive. The drawing stays where it is and turns about
      its own centre, toward the pointer; the field under it is the GROUND it

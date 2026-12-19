@@ -15,8 +15,9 @@ name: CI
 # Measured before this shape, the night of 17 to 18 October 2026, two lanes on
 # sixteen repositories: four full runs per change, four image builds per push,
 # 7,169 job-minutes, queues of 26 minutes behind the plan's concurrency cap.
-# `pnpm workflows:check` says when a tool's copy of these files drifted from the
-# template's record (scripts/check-workflows.mjs).
+# These files are the template's: a tool receives every change of them by the
+# template's sync pull request (TEMPLATE-SYNC.md), and a change the fleet needs
+# is made in the template.
 
 on:
   push:
@@ -78,7 +79,12 @@ jobs:
     needs: [changes]
     runs-on: ubuntu-latest
     steps:
+      # The whole history, not the last commit: the fork check below looks for the carrier commit of
+      # the last template sync among the ancestors, and skips that check in a shallow clone, so a
+      # squashed sync pull request would pass here unseen.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -86,7 +92,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm chassis:check
-      - run: pnpm workflows:check && node --test scripts/check-workflows.test.mjs
+      # The link to the template (scripts/check-fork.mjs: the sync's record, no template-only file,
+      # no conflict marker, no squashed sync), and every script runs when reached through a linked path.
+      - run: pnpm fork:check
+      - run: node --test scripts/entry-checks.test.mjs scripts/check-fork.test.mjs
       # The renderer's real-Chromium unit cases (apps/renderer/test) run
       # against this headless shell; without it they skip, saying why.
       - run: pnpm --filter @slideless/renderer exec playwright-core install --with-deps chromium-headless-shell

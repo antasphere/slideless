@@ -4,6 +4,7 @@
      brand keeps everything else flat). Seeded from the name so each
      instance keeps a stable, recognizable field. */
   import FieldCanvas from './FieldCanvas.svelte';
+  import { IDENTITY } from '@slideless/contract';
   import { RECIPE } from '$lib/brand/recipe.js';
 
   interface Props {
@@ -23,8 +24,8 @@
     return h >>> 0;
   }
 
-  const seed = $derived(fnv1a(label || 'slideless'));
-  const initial = $derived((label || 'S').slice(0, 1).toUpperCase());
+  const seed = $derived(fnv1a(label || IDENTITY.slug));
+  const initial = $derived((label || IDENTITY.displayName).slice(0, 1).toUpperCase());
 </script>
 
 <div
