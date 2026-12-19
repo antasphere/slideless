@@ -62,7 +62,6 @@
     "plugin",
     "scripts/check-shell-copies.mjs",
     "scripts/check-shell-copies.test.mjs",
-    "scripts/instantiate.mjs",
     "scripts/instantiate.test.mjs",
     "scripts/shell-patch.mjs",
     "scripts/shell-patch.test.mjs",
