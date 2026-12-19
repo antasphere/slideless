@@ -268,8 +268,15 @@ dependencies installed:
 node scripts/template-sync.mjs sync --tool <the tool's checkout> --join [--birth <template commit>]
 ```
 
-`scripts/template-sync.mjs` is the template's: a tool does not carry it. The script finds the birth by
-itself: the template commit whose tree is exactly the tree of the tool's first commit. That is why a tool's
+`scripts/template-sync.mjs` is the template's: a tool does not carry it. A tool made with
+`pnpm instantiate --template-commit <sha>` holds its birth record: `template` and `birth` in its
+`.instantiate.json`, the template's name and the commit it was cloned at. The join takes that commit and
+searches nothing; it stops when the record names another template, a commit the template checkout does not
+hold, or a commit whose tree is not the tree of the tool's first commit (`--birth` still decides). The birth
+record does not join a tool: the runner and the fork check take a tool for joined by its `.template-sync.json`
+alone, so a tool holding only its birth record is « not joined yet ». A tool without the record (every tool made
+before 19 December 2026): the script finds the birth by
+itself, the template commit whose tree is exactly the tree of the tool's first commit. That is why a tool's
 first commit holds the template's tree as it was, before any rename. Several matches (a pull request's last
 commit and its squash on `main` hold one tree): the commits the target of the sync contains come first, and
 among them the oldest. None: the run stops and asks for `--birth`. The drop list starts as the paths the tool removed since its birth
@@ -300,13 +307,18 @@ node scripts/template-sync.mjs sync --tool <the tool's checkout> --join --birth 
   commits then say `Template sync: <day of the template commit>` and the two trailers, and the sync's merge
   message and pull request name the template's commits by their ids, never by their subjects. The message
   is still made from the template commit alone, so the carrier stays deterministic. The trailers still name
-  the template's commit ids.
+  the template's commit ids. The pull request's « Kept out by the drop list » gives a count, never a path, and
+  a file the template moves into a path the tool does not take leaves without the new path named. Its
+  « Template migrations to carry by hand » gives a count too, never a name. The run's output names both
+  lists, marked, and the runner prints those paths in its job log (the private template's Actions), never in
+  its summary.
 
 A tool that holds some template paths in its own form (Slideless's guides: its `AGENTS.md`, `README.md`,
 `LESSONS.md`) can name them at the join with `--drop-file <json file>` (a list of `drop` entries): no
 carrier commit holds them, the join's included. They are a person's entries: the join commits them after
 its own record, in a commit of their own ("Add the drop entries a person named at the join"), so the
-record the join committed never holds them, and no later sync removes one, even one that matches nothing.
+record the join committed never holds them, and no later sync removes one, even one that matches nothing. A
+folder named this way covers the files under it: no commit of the record lists them one by one.
 
 Changing either key later is an edit of the record, in a commit on the base branch, like `drop`: the next
 carrier is made with the new value, and the sync brings the difference as a change of the template.

@@ -38,10 +38,16 @@ services:
       - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-}
       # Path-style addressing — required by MinIO and most S3-compatibles.
       - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-true}
+      # Presigned direct-to-bucket uploads beside the streamed one (S3 driver
+      # only; the bucket needs a CORS rule and a lifecycle rule: chassis 2.2.0).
+      - FILES_DIRECT_UPLOAD=${FILES_DIRECT_UPLOAD:-false}
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-100}
       # Workspaces one person can own (any member can create another one from
       # the dashboard). Empty means the app default (10); 0 closes creation.
       - MAX_WORKSPACES_PER_USER=${MAX_WORKSPACES_PER_USER:-}
+      # single = one workspace, the one setup creates; nobody creates another
+      # (chassis 2.2.0). multi (default) = as before; back to multi at any time.
+      - WORKSPACE_MODE=${WORKSPACE_MODE:-multi}
       # General per-principal API quota (requests/minute + 1s spike cap).
       # Empty means the app defaults (600 + 100); 0 disables consciously.
       - API_RATE_LIMIT_PER_MINUTE=${API_RATE_LIMIT_PER_MINUTE:-}

@@ -7,7 +7,7 @@
 // tree keeps the old comparison; and each script, called by an absolute path through a linked folder,
 // does its own work, judged by its own words. The checks job of CI runs this file by name, in the
 // template and in every tool, so it reads a tool's own scripts too: a script of the template a tool does
-// not carry (the copy guards, the shell carrier, the sync) is skipped where it is absent.
+// not carry (the workflow guard, the shell carrier, the sync) is skipped where it is absent.
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import {
@@ -187,16 +187,6 @@ describe('each script, called through a linked folder, does its work', () => {
       const r = run(join(linked, 'scripts/check-workflows.mjs'), [], place);
       assert.equal(r.code, 0, r.all);
       assert.match(r.stdout, /^workflows: /m);
-    }
-  );
-
-  test(
-    'scripts/check-shell-copies.mjs: checks the dashboard shell',
-    { skip: absent('scripts/check-shell-copies.mjs') },
-    () => {
-      const r = run(join(linked, 'scripts/check-shell-copies.mjs'), [], place);
-      assert.equal(r.code, 0, r.all);
-      assert.match(r.stdout, /^dashboard shell: \d+ files match /m);
     }
   );
 
