@@ -328,6 +328,10 @@ a per-command selection, `--org`, never part of the credential).
   e-mail) is revoked on its own instance by the next command on the profile,
   then forgotten; a login that comes back mints a new one. Until then
   `slideless profiles` counts it (`staleKeys`).
+- A machine's login (a service account signed in from a hub key, with nobody
+  at the keyboard) gets keys that end on their own after a day: the key
+  carries its end, and the first command after it mints the next one. A
+  person's login gets keys that never end on their own, as above.
 - A cached key the instance refuses (401: revoked at Antasphere, a membership
   removed) is evicted and exchanged again once, and the command is retried
   once. The CLI says so on stderr:

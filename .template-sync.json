@@ -2,7 +2,7 @@
   "template": "antasphere/tool-template",
   "base": "dev",
   "birth": "2d32b6a3583dcf3c3d9e429928915960e696e508",
-  "synced": "65a59caca20e5746bce74216e1a72835c9ee4de5",
+  "synced": "b6b506147c036345372bb42dff17b10f3a7b8239",
   "rewrite": [
     {
       "from": "@app/",
@@ -60,11 +60,8 @@
     "packages/db/test/items-foreign-keys.test.ts",
     "packages/sdk/test/items.test.ts",
     "plugin",
-    "scripts/check-shell-copies.mjs",
-    "scripts/check-shell-copies.test.mjs",
     "scripts/instantiate.test.mjs",
     "scripts/shell-patch.mjs",
-    "scripts/shell-patch.test.mjs",
-    "shell-source.json"
+    "scripts/shell-patch.test.mjs"
   ]
 }
