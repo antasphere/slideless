@@ -77,6 +77,15 @@ const INVOKERS: Record<string, (c: PlatformClient) => Promise<unknown>> = {
   'GET /files': (c) => c.files(),
   'GET /files/{id}': (c) => c.file(SAMPLE_ID),
   'POST /files': (c) => c.uploadFile('n.txt', new Uint8Array([1])),
+  // Chassis 2.2.0: the direct upload (FILES_DIRECT_UPLOAD), off by default; the SDK carries it.
+  'POST /files/direct-uploads': (c) =>
+    c.startDirectUpload({
+      originalName: 'n.txt',
+      contentType: 'text/plain',
+      sizeBytes: 1,
+      sha256: 'a'.repeat(64)
+    }),
+  'POST /files/direct-uploads/complete': (c) => c.completeDirectUpload({ token: SAMPLE_TOKEN }),
   'DELETE /files/{id}': (c) => c.deleteFile(SAMPLE_ID),
   'GET /presentations': (c) => c.presentations(),
   'GET /presentations/{id}': (c) => c.presentation(SAMPLE_ID),

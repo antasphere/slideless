@@ -2,7 +2,7 @@
 // Make a tool out of this template: write the tool's name where no runtime can read it.
 //
 //   pnpm instantiate <slug> --name "<Display name>" [--domain <host>] [--cli-package <npm name>]
-//                    [--dry-run] [--no-install]
+//                    [--template-commit <sha>] [--dry-run] [--no-install]
 //   node scripts/instantiate.mjs --current            prints the identity the tree carries today
 //   node scripts/instantiate.mjs --survivors <slug>   lists the lines where <slug> still stands, exit 1 when any
 //
@@ -24,6 +24,15 @@
 // tell `ORG_ACME` the sample from `acmeTool` the name. So a new slug or display name that
 // already stands anywhere in the tracked tree, in any casing, is refused before anything is
 // written, with the first places it stands. That makes a rename as safe as a first run.
+//
+// `--template-commit <sha>` is the template commit the tool is made from (`git rev-parse HEAD` in
+// the template's clone, before its history is removed: docs/getting-started/make-a-tool.md). The
+// run records it, with the template's name, in the state file (`template`, `birth`), and the
+// tool's first sync joins the template at that commit instead of searching for it
+// (TEMPLATE-SYNC.md, "Joining a tool"). It is the birth record only: a tool is joined by its first
+// sync pull request, which writes `.template-sync.json`. Absent, nothing is recorded and the join
+// finds the birth by the tree of the tool's first commit, as before. A tool is born once: a later
+// run keeps the recorded commit and refuses another one.
 //
 // A tool made here is a FORK of the template: every later change of the template reaches it by a
 // sync pull request (TEMPLATE-SYNC.md), the shell and the workflow files included. So the copy
@@ -96,26 +105,31 @@ export const NEVER = [
 // Whole files, blocks between a line holding TEMPLATE_ONLY_BEGIN and the next line holding
 // TEMPLATE_ONLY_END (both lines included) in the files listed, and keys of the root
 // package.json `scripts`. A tool is a fork that receives the shell and the workflows by a sync
-// pull request, so the records that hold the template's copies (`shell-source.json`,
-// `workflows-source.json`), their guards and tests, the shell carrier and the sync have nothing
-// left to guard there; `scripts/check-fork.mjs` is the check a tool carries instead. The sync
-// reads these tables too: a template file listed here never reaches a tool.
+// pull request, so the record of the template's workflow files (`workflows-source.json`), its
+// guard and test, the shell carrier and the sync have nothing left to guard there;
+// `scripts/check-fork.mjs` is the check a tool carries instead. The sync reads these tables too:
+// a template file listed here never reaches a tool, and a copy a tool still holds leaves it.
 export const TEMPLATE_ONLY_FILES = [
   // The page that walks a person through making a tool: a tool is made already.
   'docs/getting-started/make-a-tool.md',
   // The template's declaration to Steward as something to instantiate: a tool is not one.
   'steward-template.json',
-  // The records of the template's own copies (the shell from Slideless, the workflow files) and
-  // the guards that hold a tree to them: a tool receives both by the sync pull request instead.
-  'shell-source.json',
+  // The record of the template's own workflow files and the guard that holds a tree to it: a
+  // tool receives the files by the sync pull request instead.
   'workflows-source.json',
-  'scripts/check-shell-copies.mjs',
-  'scripts/check-shell-copies.test.mjs',
   'scripts/check-workflows.mjs',
   'scripts/check-workflows.test.mjs',
-  // The shell carrier the sync replaced: it applied a shell delta to a tool by hand.
+  // The shell's record and guard, retired: the template owns its dashboard shell and holds none.
+  // The tools made before the sync still carry a copy of each (and the `shell:check` command):
+  // listed here, they leave a tool at its join, and the fork check refuses one left behind.
+  'shell-source.json',
+  'scripts/check-shell-copies.mjs',
+  'scripts/check-shell-copies.test.mjs',
+  // The shell carrier the sync replaced: it applied a shell delta to a tool by hand. Its two
+  // reads of a checkout are in a file of their own, which a tool has no use for either.
   'scripts/shell-patch.mjs',
   'scripts/shell-patch.test.mjs',
+  'scripts/lib/shell-identity.mjs',
   // The sync itself and its runner: they run from the template, against the tools.
   'scripts/template-sync.mjs',
   'scripts/template-sync.test.mjs',
@@ -127,7 +141,8 @@ export const TEMPLATE_ONLY_BLOCKS = [
   'docs/nav.yml',
   '.github/workflows/ci.yml'
 ];
-// The commands of the files above: a tool that kept them would run a script it does not have.
+// The commands of the files above: a tool that kept them would run a script it does not have
+// (`shell:check`, retired with its guard, leaves the tools that still carry it).
 export const TEMPLATE_ONLY_SCRIPTS = ['shell:check', 'workflows:check'];
 export const TEMPLATE_ONLY_BEGIN = 'template-only:begin';
 export const TEMPLATE_ONLY_END = 'template-only:end';
@@ -144,6 +159,9 @@ export const IDENTITY_SOURCES = {
 // What a run records, at the root of the tool: the identity it wrote. The domain and the CLI
 // package cannot be read back from anywhere else, and a rename needs them.
 export const STATE_FILE = '.instantiate.json';
+// The template a tool's birth record names (`template` in the state file, beside `birth`).
+export const TEMPLATE_NAME = 'antasphere/tool-template';
+const SHA = /^[0-9a-f]{40}$/;
 
 // A slug is one lower-case word: it is also an env prefix (ACME_URL), a CLI command and a
 // part of identifiers (acmeTool), and a hyphen is wrong in at least one of those. Two letters
@@ -193,11 +211,11 @@ export function capitalize(word) {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-// A name stands in the tree as a WORD: the two letters of `qr` inside `sqrt`, or `sign` inside
-// `design`, are not the tool's name, and no rewrite would touch them (the rewrite rules match the
-// identity's own forms). A letter or a digit on either side makes it another word; anything
-// else (`_`, `-`, `.`, `/`, a quote, a line end) is the neighbour an identity form has
-// (`qr_whoami`, `qr-published`, `qr.antasphere.com`, `antasphere/qr`).
+// A name stands in the tree as a WORD: for a tool named `orb`, the letters of `orb` inside
+// `absorb` or `orbit` are not the tool's name, and no rewrite would touch them (the rewrite rules
+// match the identity's own forms). A letter or a digit on either side makes it another word;
+// anything else (`_`, `-`, `.`, `/`, a quote, a line end) is the neighbour an identity form has
+// (`orb_whoami`, `orb-published`, `orb.example.com`, `example/orb`).
 function asWord(source) {
   return `(?<![a-z0-9])(?:${source})(?![a-z0-9])`;
 }
@@ -232,8 +250,16 @@ export function readCurrentIdentity() {
       throw new Error(`${STATE_FILE}: "domain" is not a lower-case DNS hostname: restore the file from git`);
     if (recorded.cliPackage !== undefined && !NPM_NAME.test(recorded.cliPackage))
       throw new Error(`${STATE_FILE}: "cliPackage" is not an npm package name: restore the file from git`);
+    if (recorded.birth !== undefined && (!SHA.test(recorded.birth) || typeof recorded.template !== 'string'))
+      throw new Error(
+        `${STATE_FILE}: "birth" is not a full template commit beside the template's name: restore the file from git`
+      );
     identity.domain = recorded.domain;
     identity.cliPackage = recorded.cliPackage;
+    if (recorded.birth !== undefined) {
+      identity.template = recorded.template;
+      identity.birth = recorded.birth;
+    }
     // Whether the person CHOSE the value or the script derived it from the slug.
     // A value recorded WITHOUT its flag is read as chosen: keeping what somebody may have
     // chosen is the safe side, losing it silently is not.
@@ -327,7 +353,7 @@ function isBinary(buffer) {
 
 function parseArgs(argv) {
   const args = { positional: [] };
-  const valued = ['--name', '--domain', '--cli-package', '--survivors'];
+  const valued = ['--name', '--domain', '--cli-package', '--survivors', '--template-commit'];
   const flags = ['--dry-run', '--no-install', '--current'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -342,7 +368,7 @@ function parseArgs(argv) {
 }
 
 const USAGE =
-  'usage: pnpm instantiate <slug> --name "<Display name>" [--domain <host>] [--cli-package <npm name>] [--dry-run] [--no-install]';
+  'usage: pnpm instantiate <slug> --name "<Display name>" [--domain <host>] [--cli-package <npm name>] [--template-commit <sha>] [--dry-run] [--no-install]';
 
 // Where a word already stands in what the tool will keep: every tracked text file outside
 // NEVER, without the template-only files and blocks (they leave with the run).
@@ -437,6 +463,12 @@ function main() {
       `--cli-package is an npm package name (@scope/name or name, lower case), got "${cliArg}"`
     );
 
+  const birthArg = args['--template-commit'];
+  if (birthArg !== undefined && !SHA.test(birthArg))
+    throw new Error(
+      `--template-commit is the full 40-character sha of the template commit the tool is made from, got "${birthArg}"`
+    );
+
   if (git(['status', '--porcelain']).trim() !== '') {
     throw new Error(
       'the working tree is not clean: commit or remove your changes first, so that the diff of this run is the instantiation and nothing else'
@@ -444,6 +476,11 @@ function main() {
   }
 
   const from = readCurrentIdentity();
+  if (birthArg !== undefined && from.birth !== undefined && birthArg !== from.birth)
+    throw new Error(
+      `${STATE_FILE} already records the template commit this tool was made from (${from.birth}): a tool is born once`
+    );
+  const birth = birthArg ?? from.birth;
   const to = {
     slug,
     displayName,
@@ -460,7 +497,9 @@ function main() {
   // (sample data named "Acme Corp") would be taken for the tool's name on the second pass.
   const sameNames = from.slug === to.slug && from.displayName === to.displayName;
   const sameRecord =
-    to.domain === (from.domain ?? to.domain) && to.cliPackage === (from.cliPackage ?? to.cliPackage);
+    to.domain === (from.domain ?? to.domain) &&
+    to.cliPackage === (from.cliPackage ?? to.cliPackage) &&
+    birth === from.birth;
   if (sameNames && sameRecord) {
     console.log(
       `nothing to change: the tree already carries this identity (${to.slug}, "${to.displayName}")`
@@ -517,7 +556,7 @@ function main() {
     if (!dryRun) writeFileSync(abs, after);
   }
 
-  const record = `${JSON.stringify({ slug: to.slug, displayName: to.displayName, domain: to.domain, domainGiven: to.domainGiven, cliPackage: to.cliPackage, cliPackageGiven: to.cliPackageGiven }, null, 2)}\n`;
+  const record = `${JSON.stringify({ slug: to.slug, displayName: to.displayName, domain: to.domain, domainGiven: to.domainGiven, cliPackage: to.cliPackage, cliPackageGiven: to.cliPackageGiven, ...(birth === undefined ? {} : { template: from.template ?? TEMPLATE_NAME, birth }) }, null, 2)}\n`;
   const stateAbs = join(root, STATE_FILE);
   if (!existsSync(stateAbs) || readFileSync(stateAbs, 'utf8') !== record) {
     changed.push(STATE_FILE);
