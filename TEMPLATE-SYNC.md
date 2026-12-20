@@ -12,7 +12,8 @@ then renamed. The sync gives git that history in three pieces.
 
 - **The carrier** is a branch named `tool-template` in the tool's repository. Each of its commits is the
   template's tree at one template commit, renamed to the tool by the template's own `scripts/instantiate.mjs`
-  at that commit, minus what the tool never takes (below). Its commits carry a `Template-Commit: <sha>`
+  at that commit, with the choices the tool recorded in its `.instantiate.json` (`--hosting`, `--workspaces`;
+  the default of a choice it did not record), minus what the tool never takes (below). Its commits carry a `Template-Commit: <sha>`
   trailer naming the template commit, and are made under one fixed author, so two machines make the same
   commit from the same inputs. The carrier never goes back to an older template commit.
 - **The join** is one merge, made once: `git merge -s ours --allow-unrelated-histories` of the carrier
@@ -97,6 +98,13 @@ Until the next sync, `pnpm fork:check` fails on the squashed tree and says the s
 - **The lockfile** (`pnpm-lock.yaml`). It is never merged: after the merge, when a `package.json` differs
   from the base, the script runs `pnpm install --lockfile-only` in the tool and commits the result as
   "Lockfile after the template sync".
+- **The template's own tests of its placeholder**: an integration test of the server that asks its
+  questions through the placeholder resource `items` (the template's `ALWAYS_DROP`, in
+  `scripts/template-sync.mjs`). A joined tool never receives it, because it calls the routes a tool replaces.
+  A tool made by `pnpm instantiate` keeps the copy it was born with, frozen: its syncs keep the file out
+  too, so no later change of it arrives. When the range of a sync changed it, the pull request lists it
+  under "Kept out by the drop list", as the template's own (counted, never named, for a tool whose messages
+  are neutral).
 - **What only the template carries**: the files, the blocks and the root `package.json` commands listed in
   table 3 of `scripts/instantiate.mjs` (`TEMPLATE_ONLY_FILES`, `TEMPLATE_ONLY_BLOCKS`,
   `TEMPLATE_ONLY_SCRIPTS`). A template file listed there never reaches a tool. After the merge, every such
@@ -106,6 +114,12 @@ Until the next sync, `pnpm fork:check` fails on the squashed tree and says the s
   person resolved it, which says so in the pull request.
 - **The paths of the tool's `drop` list.** What an entry keeps out is named in the pull request ("Stop
   taking a path").
+- **The function profile, to a tool on container.** A tool whose `.instantiate.json` records the hosting
+  `container`, or no hosting at all (every tool made before the choice existed), has its carrier made
+  with `--hosting container`: the files of `FUNCTION_FILES` (table 6 of `scripts/instantiate.mjs`), the
+  docs menu's line of their page, their blocks of `.gitignore` and `pnpm-workspace.yaml` and their Node
+  version in the root `package.json` are taken out of it, as at the tool's birth. None of them reaches the tool, nor any later
+  change of them, and `.github/workflows/functions.yml` among them. A tool on `functions` receives them.
 
 ### Carrying a template migration by hand
 

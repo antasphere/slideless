@@ -118,7 +118,7 @@ describe('MCP is unaffected (zero MCP code changes)', () => {
     // project and team tools, the deck tools (the tool template's pin,
     // PRDCT-2901). A tool that appears or disappears on a projected workspace
     // fails here by name.
-    expect([...names].sort()).toEqual([
+    const expected = [
       'get_me',
       'list_files',
       'slideless_add_project_member',
@@ -179,7 +179,9 @@ describe('MCP is unaffected (zero MCP code changes)', () => {
       'slideless_upload_presentation_files',
       'slideless_webhook_events',
       'slideless_whoami'
-    ]);
+    ];
+    // Sorted on both sides: a tool's slug may sort before or after the chassis's own tool names.
+    expect([...names].sort()).toEqual([...expected].sort());
     // Two surfaces name a member, and both are LOCAL on a projected workspace,
     // so neither is under the hub-managed gate: the per-deck collaborator pair
     // (ADR 013) and PROJECT membership (PRDCT-2577 — a project is a subgroup of

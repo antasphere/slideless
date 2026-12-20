@@ -141,3 +141,8 @@ export const tool: ToolContribution<DeckOverview> = {
     Tile: DefaultBrandTile
   }
 };
+
+// The direct upload (./direct-upload.ts): it installs itself on the shared client, and stays the
+// streamed upload unless the instance says `features.directUpload` (the operator's FILES_DIRECT_UPLOAD).
+// Imported last, on purpose: a line added at the end of this file meets no tool's own edits.
+import './direct-upload';
