@@ -29,9 +29,16 @@
 //     sync pull request: the next sync would bring the same changes again, as conflicts).
 //     In a shallow clone that history is not there, and the line says the check was skipped.
 //
+// - Everywhere, the template and every tool alike, exit 1 naming the file and line (never the text) of
+//   each sign-in written under apps/dashboard/e2e/: a string literal passed to the fill
+//   of a Password field, or the e-mail address of a person. The screenshot helpers read the owner's
+//   sign-in from OWNER_EMAIL and OWNER_PASSWORD; an address at example.com, example.org, example.net or
+//   a .test, .example, .invalid or .localhost domain, a role mailbox, or the `git` account of an SSH
+//   remote (git@github.com:owner/repo), names no person.
+//
 // Exit 2 when the check itself cannot run (no git, not a repository).
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dropPathspec } from './lib/drop.mjs';
@@ -217,13 +224,112 @@ function carrierInHistory(synced) {
   return out || undefined;
 }
 
+// The sign-in a file under apps/dashboard/e2e/ must never write. A screenshot helper
+// once signed in with a person's address and a password as string literals, and the template carries
+// every file to every tool and product made from it. Read the way a person reads the line, not parsed:
+// the field is the chain the fill is called on (its lines up to the statement's first), or the
+// declaration of the one name it is called on; the argument is read to its closing parenthesis.
+export const SIGN_IN_DIR = 'apps/dashboard/e2e/';
+const ROLE_MAILBOXES = ['noreply', 'no-reply', 'hello', 'support', 'security', 'contact', 'team'];
+// The account of a git remote over SSH (`git@github.com:owner/repo.git`, `ssh://git@host/…`): every
+// git host serves it, and no person reads mail there.
+const SSH_REMOTE_ACCOUNT = 'git';
+// The domains reserved for examples and tests (RFC 2606, RFC 6761): no person reads mail there.
+const NO_PERSON_DOMAIN = /(^|\.)example\.(com|org|net)$|\.(test|example|invalid|localhost)$/i;
+const ADDRESS = /(?<![\w.%+-])([\w.%+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})(?![\w-])/g;
+const PASSWORD_FIELD = /password/i;
+
+/** The text of the argument of a call whose open parenthesis ends at `start`, strings skipped. */
+function argumentAt(text, start) {
+  let depth = 1;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'" || c === '"' || c === '`') {
+      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
+    } else if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return text.slice(start, i);
+  }
+  return text.slice(start);
+}
+
+/** Whether an argument holds a string literal that is not empty (a template literal's `${}` left out). */
+function holdsLiteral(argument) {
+  for (const m of argument.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
+    const body = m[1] === '`' ? m[2].replace(/\$\{[^}]*\}/g, '') : m[2];
+    if (body !== '') return true;
+  }
+  return false;
+}
+
+/**
+ * The sign-in written in one file's text: `{ line, kind }` per hit, never the text. `kind` is
+ * 'password' (a string literal passed to the fill of a Password field) or 'address' (a person's).
+ */
+export function signInHits(text) {
+  const lines = text.split('\n');
+  const lineOf = (index) => text.slice(0, index).split('\n').length;
+  const hits = [];
+  for (const m of text.matchAll(/\.fill\(/g)) {
+    const line = lineOf(m.index);
+    // The chain: this line up to the fill, and the lines above while this one continues them.
+    let receiver = lines[line - 1].slice(0, m.index - text.lastIndexOf('\n', m.index - 1) - 1);
+    for (let k = line - 1; k > 0 && /^\s*\./.test(lines[k]); k--) receiver = `${lines[k - 1]}\n${receiver}`;
+    const named = /(?:^|[^\w.$])([A-Za-z_$][\w$]*)\s*$/.exec(receiver)?.[1];
+    const declared = named
+      ? new RegExp(`\\b(?:const|let|var)\\s+${named.replace(/\$/g, '\\$')}\\s*=([^;]*)`).exec(text)?.[1]
+      : undefined;
+    if (!PASSWORD_FIELD.test(receiver) && !PASSWORD_FIELD.test(declared ?? '')) continue;
+    if (holdsLiteral(argumentAt(text, m.index + m[0].length))) hits.push({ line, kind: 'password' });
+  }
+  for (const m of text.matchAll(ADDRESS)) {
+    const local = m[1].toLowerCase();
+    if (ROLE_MAILBOXES.includes(local) || local === SSH_REMOTE_ACCOUNT || NO_PERSON_DOMAIN.test(m[2]))
+      continue;
+    hits.push({ line: lineOf(m.index), kind: 'address' });
+  }
+  return hits.sort((a, b) => a.line - b.line);
+}
+
+const SIGN_IN_SAYS = {
+  password:
+    'a string literal is passed to the fill of a Password field: read the password from the environment (OWNER_PASSWORD), never write it in the file',
+  address:
+    "a person's e-mail address is written here: read it from the environment (OWNER_EMAIL), or use one at example.com"
+};
+
+/** The sign-in problems of the tracked files under apps/dashboard/e2e/, as `file:line: what` (none: an empty list). */
+export function signInProblems() {
+  const problems = [];
+  const files = git(['ls-files', '-z', '--', SIGN_IN_DIR]).split('\0').filter(Boolean);
+  for (const file of files) {
+    const abs = join(root, file);
+    if (!existsSync(abs) || lstatSync(abs).isSymbolicLink()) continue;
+    const buffer = readFileSync(abs);
+    if (buffer.subarray(0, 8000).includes(0)) continue; // a binary file is never read
+    for (const { line, kind } of signInHits(buffer.toString('utf8')))
+      problems.push(`${file}:${line}: ${SIGN_IN_SAYS[kind]}`);
+  }
+  return problems;
+}
+
+/** The sign-in problems said on their own, where the rest of the check has nothing to say: exit 1. */
+function signInFailure(problems) {
+  console.error(
+    `fork: ${problems.length} problem(s) with a sign-in written under ${SIGN_IN_DIR}:\n  ${problems.join('\n  ')}`
+  );
+  return 1;
+}
+
 export function main() {
   const recordPath = join(root, RECORD);
+  // The sign-in gate holds in the template and in every tool, joined or not.
+  const signIn = signInProblems();
   // The record first: a joined tool that still holds a template-only file is a failure below,
   // never a tree read as the template.
   if (instantiateProblem && !existsSync(recordPath)) {
     // Without the lists, the template could not be told from a tool not joined yet.
-    console.error(`fork: 1 problem:\n  ${instantiateProblem}`);
+    const all = [instantiateProblem, ...signIn];
+    console.error(`fork: ${all.length} problem(s):\n  ${all.join('\n  ')}`);
     return 1;
   }
   if (!existsSync(recordPath)) {
@@ -237,6 +343,7 @@ export function main() {
       );
       return 1;
     }
+    if (signIn.length) return signInFailure(signIn);
     if (TEMPLATE_ONLY_FILES.some((file) => existsSync(join(root, file)))) {
       console.log('fork: this is the template: nothing to check');
     } else {
@@ -245,7 +352,7 @@ export function main() {
     return 0;
   }
 
-  const problems = instantiateProblem ? [instantiateProblem] : [];
+  const problems = [...(instantiateProblem ? [instantiateProblem] : []), ...signIn];
   let record;
   try {
     record = JSON.parse(readFileSync(recordPath, 'utf8'));
