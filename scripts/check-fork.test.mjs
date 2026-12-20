@@ -252,6 +252,32 @@ describe('a joined tool', () => {
       /"rewrite"\[0\]/
     );
     assert.match(recordProblems({ ...own, messages: 'quiet' }).join('\n'), /"messages" is not one of/);
+    // A fork made from the neutral tree, a template itself.
+    assert.deepEqual(recordProblems({ ...JSON.parse(record()), carrier: 'neutral' }), []);
+    assert.match(
+      recordProblems({ ...JSON.parse(record()), carrier: 'renamed' }).join('\n'),
+      /"carrier" is not one of: "neutral"/
+    );
+  });
+
+  test('a fork made from the neutral tree keeps the files and commands only a template carries, and passes', () => {
+    const dir = copy(tool);
+    const [command] = TEMPLATE_ONLY_SCRIPTS;
+    write(dir, RECORD, record(TEMPLATE_SHA, { carrier: 'neutral' }));
+    write(dir, TEMPLATE_ONLY_FILES.at(-1), 'a template file, its own\n');
+    write(
+      dir,
+      'package.json',
+      `${JSON.stringify({ name: 'sample', scripts: { [command]: 'node scripts/x.mjs' } }, null, 2)}\n`
+    );
+    commit(dir, 'a template made from the neutral tree');
+    const r = check(dir);
+    assert.equal(r.code, 0, r.all);
+    assert.match(r.stdout, /a template made from the neutral tree \(its template-only files are its own\)/);
+    // The rest of the check still holds there: a conflict marker fails.
+    write(dir, 'docs/guide.md', `${OPEN} ours\n`);
+    commit(dir, 'a marker');
+    assert.equal(check(dir).code, 1);
   });
 
   test('a template-only file still in the tree fails, named', () => {

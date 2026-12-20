@@ -2,7 +2,7 @@
   "template": "antasphere/tool-template",
   "base": "dev",
   "birth": "2d32b6a3583dcf3c3d9e429928915960e696e508",
-  "synced": "365ec3cfee29f3b49ef994ad4a931447bc0046f8",
+  "synced": "51514b438adeac6f8c7aed260c729ffda6fbc411",
   "rewrite": [
     {
       "from": "@app/",
