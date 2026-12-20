@@ -337,6 +337,30 @@ folder named this way covers the files under it: no commit of the record lists t
 Changing either key later is an edit of the record, in a commit on the base branch, like `drop`: the next
 carrier is made with the new value, and the sync brings the difference as a change of the template.
 
+## A fork that is a template itself
+
+A third optional key, **`carrier: "neutral"`**, is for a fork that makes tools or products in its turn: it
+is carried the same way, by the same script, with another carrier. Each of its carrier commits is the
+template's NEUTRAL tree at one template commit, built by that commit's own `scripts/neutral.mjs` (`pnpm
+neutral`: the template with our layer stripped, the strip's own files gone), then prettier on what the
+strip changed. Nothing is renamed, and nothing is kept out but the fork's own drop list: the fork keeps the
+files and commands only a template carries, its migrations and its lockfile, so `pnpm fork:check` does not
+ask for them to leave, and its pull request has no migrations to carry by hand. A file of our layer the
+template still holds leaves the fork once, under « Settled by the script » (« the template's neutral tree
+does not hold it »). A template commit whose neutral tree is not neutral, or that has no builder of it, is
+refused: the template's CI refuses such a commit first.
+
+Its join is made at the RAW template tree of its birth, the tree such a fork was copied from, with
+`--neutral-carrier` (never with a rewrite: such a fork is never renamed):
+
+```bash
+node scripts/template-sync.mjs sync --tool <the fork's checkout> --base main --join --birth <template commit> \
+  --neutral-carrier
+```
+
+A join at a neutral tree would claim a strip the fork never had, and the merges after it would then never
+bring that strip. From the join on, every sync is the ordinary merge of the next neutral carrier.
+
 ## The runner and its App
 
 `.github/workflows/template-sync.yml`, in the template only, runs the sync on a push to the template's

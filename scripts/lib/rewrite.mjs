@@ -1,6 +1,6 @@
-// The two optional keys of `.template-sync.json` that change how a tool's carrier is MADE, in one
+// The three optional keys of `.template-sync.json` that change how a tool's carrier is MADE, in one
 // place: the sync (scripts/template-sync.mjs) applies them, the fork check (scripts/check-fork.mjs)
-// checks their shape. Every tool made by `pnpm instantiate` has neither: its carrier is the same
+// checks their shape. Every tool made by `pnpm instantiate` has none: its carrier is the same
 // commit it always was.
 //
 // - `rewrite`: a list of `{ "from": "<text>", "to": "<text>" }`, applied in order, as plain text
@@ -17,8 +17,15 @@
 //   ids alone, never by their subjects (which name tasks and internal work). Absent: the
 //   template's subjects, as before. The message is still made from the template commit alone, so
 //   the carrier stays deterministic.
+// - `carrier`: `"neutral"`, for a fork that is a template itself, made from the neutral tree of the
+//   template (`pnpm neutral`, the template's own script at each template commit) instead of the
+//   template renamed: nothing renamed, nothing the template alone carries removed (the fork makes
+//   tools or products in its turn), nothing kept out but its own drop list. Its join is made at the
+//   raw template tree of its birth, the tree such a fork was copied from. Absent: the template
+//   renamed to the tool, as before.
 
 export const MESSAGE_KINDS = ['neutral'];
+export const CARRIER_KINDS = ['neutral'];
 
 /** What is wrong with a `rewrite` value, one sentence per problem (none: an empty list). */
 export function rewriteProblems(value, where = 'rewrite') {
@@ -47,6 +54,12 @@ export function rewriteProblems(value, where = 'rewrite') {
 export function messagesProblems(value) {
   if (value === undefined || MESSAGE_KINDS.includes(value)) return [];
   return [`"messages" is not one of: ${MESSAGE_KINDS.map((kind) => `"${kind}"`).join(', ')} (or absent)`];
+}
+
+/** What is wrong with a `carrier` value (none: an empty list). */
+export function carrierProblems(value) {
+  if (value === undefined || CARRIER_KINDS.includes(value)) return [];
+  return [`"carrier" is not one of: ${CARRIER_KINDS.map((kind) => `"${kind}"`).join(', ')} (or absent)`];
 }
 
 /** `text` with each pair of `rewrite` applied in order, as plain text. */
