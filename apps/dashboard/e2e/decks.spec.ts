@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { signInAsOwner } from './accounts';
 
@@ -214,7 +214,8 @@ test('decks: list, sandboxed preview, share links, collaborators, XSS-escaped an
     await expect(claimer.getByText('Collaborate on')).toBeVisible();
     await claimer.getByLabel('First name').fill('Collab');
     await claimer.getByLabel('Last name').fill('One');
-    await claimer.getByLabel('Choose a password').fill('collab-password-123');
+    // A password of this run only, for the account the claim creates: none is written in the file.
+    await claimer.getByLabel('Choose a password').fill(randomUUID());
     await claimer.getByRole('button', { name: 'Create account and claim' }).click();
     // Claiming lands on the deck detail — the collaborator can read it.
     await expect(claimer.getByRole('heading', { name: DECK_TITLE })).toBeVisible({ timeout: 20_000 });

@@ -161,10 +161,10 @@ test.describe('forms runtime in a real slide deck', () => {
 
     // 3. Arrow keys inside a text field belong to the field's caret, not to
     //    the deck's navigation.
-    await visitor.locator('#f-mail').pressSequentially('jean@exemple.be', { delay: 10 });
+    await visitor.locator('#f-mail').pressSequentially('jean@example.com', { delay: 10 });
     await visitor.locator('#f-mail').press('ArrowLeft');
     await expect(visitor.locator('#count')).toHaveText('2');
-    await expect(visitor.locator('#f-mail')).toHaveValue('jean@exemple.be');
+    await expect(visitor.locator('#f-mail')).toHaveValue('jean@example.com');
 
     // 4. Submitting must not navigate: the confirmation dialog opens over
     //    the VISIBLE slide, or the respondent never sees their edit link.
@@ -203,7 +203,7 @@ test.describe('forms runtime in a real slide deck', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       formName: 'contact',
-      payload: { name: 'Jean Dupont', email: 'jean@exemple.be' }
+      payload: { name: 'Jean Dupont', email: 'jean@example.com' }
     });
     await visitor.context().close();
     expect((await page.request.delete(`/api/v1/presentations/${deckId}`)).status()).toBe(200);
@@ -367,8 +367,8 @@ test.describe('forms runtime in a real slide deck', () => {
 
     // This engine makes DIGITS hotkeys (1..7), so an address with a digit
     // used to jump the deck mid-typing.
-    await visitor.locator('#f-mail').pressSequentially('avis2@exemple.be', { delay: 10 });
-    await expect(visitor.locator('#f-mail')).toHaveValue('avis2@exemple.be');
+    await visitor.locator('#f-mail').pressSequentially('avis2@example.com', { delay: 10 });
+    await expect(visitor.locator('#f-mail')).toHaveValue('avis2@example.com');
     await expect(visitor.locator('#count')).toHaveText('2');
 
     await visitor.locator('#f-send').click();
@@ -391,16 +391,16 @@ test.describe('forms runtime in a real slide deck', () => {
     await expect(resume).toBeVisible();
     await expect(returning.locator('#f-mail')).toHaveValue(''); // nothing adopted yet
     await resume.getByRole('button', { name: 'Edit that response' }).click();
-    await expect(returning.locator('#f-mail')).toHaveValue('avis2@exemple.be');
+    await expect(returning.locator('#f-mail')).toHaveValue('avis2@example.com');
 
-    await returning.locator('#f-mail').fill('avis3@exemple.be');
+    await returning.locator('#f-mail').fill('avis3@example.com');
     await returning.locator('#f-send').click();
     await expect(returning.locator('[data-slideless-card="avis"] .sl-forms-ok')).toHaveText(
       'Your response has been updated.'
     );
     const rows = await listResponses(page, deckId);
     expect(rows).toHaveLength(1); // updated in place, not duplicated
-    expect(rows[0]!.payload).toEqual({ email: 'avis3@exemple.be' });
+    expect(rows[0]!.payload).toEqual({ email: 'avis3@example.com' });
 
     await returning.context().close();
     expect((await page.request.delete(`/api/v1/presentations/${deckId}`)).status()).toBe(200);
