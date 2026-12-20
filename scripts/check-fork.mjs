@@ -20,7 +20,9 @@
 //     waits for a person, who removes the entry once the file is resolved;
 //   - a template-only file is still in the tree (every sync removes them, a copy the tool made by
 //     hand included: one left was put back by hand), or the root package.json still holds a command
-//     only the template carries, or one that runs such a file (its script left: it fails where run);
+//     only the template carries, or one that runs such a file (its script left: it fails where run).
+//     Not in a fork whose record says `"carrier": "neutral"` (scripts/lib/rewrite.mjs): a template
+//     itself, it keeps what a template carries and makes tools or products in its turn;
 //   - scripts/instantiate.mjs cannot be loaded (conflict markers a sync left in it): named as such,
 //     never a SyntaxError, and the template-only lists it holds are not checked;
 //   - a tracked text file holds a conflict marker, the base section of a three-way conflict included
@@ -43,7 +45,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dropPathspec } from './lib/drop.mjs';
 import { isEntry } from './lib/entry.mjs';
-import { messagesProblems, rewriteProblems } from './lib/rewrite.mjs';
+import { carrierProblems, messagesProblems, rewriteProblems } from './lib/rewrite.mjs';
 
 // The template's lists, read from this tree's scripts/instantiate.mjs. A sync whose conflicts were
 // committed as markers can leave markers in that very file: imported as it is, the check would end
@@ -76,7 +78,7 @@ const MARKER_EXEMPT = ['scripts/check-fork.mjs', 'scripts/template-sync.test.mjs
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const KEYS = ['template', 'base', 'birth', 'synced', 'rewrite', 'messages', 'drop', 'unresolved'];
+const KEYS = ['template', 'base', 'birth', 'synced', 'rewrite', 'messages', 'carrier', 'drop', 'unresolved'];
 function git(args) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 }
@@ -153,7 +155,11 @@ export function recordProblems(record) {
       record.unresolved.some((path) => typeof path !== 'string' || path.trim() === ''))
   )
     problems.push(`${RECORD}: "unresolved" is not a list of paths`);
-  for (const problem of [...rewriteProblems(record.rewrite), ...messagesProblems(record.messages)])
+  for (const problem of [
+    ...rewriteProblems(record.rewrite),
+    ...messagesProblems(record.messages),
+    ...carrierProblems(record.carrier)
+  ])
     problems.push(`${RECORD}: ${problem}`);
   return problems;
 }
@@ -369,13 +375,15 @@ export function main() {
         `${path}: a conflict of the last sync was left for a person: resolve it, then remove it from "unresolved" in ${RECORD}`
       );
 
-  for (const file of TEMPLATE_ONLY_FILES) {
+  // A fork made from the neutral tree is a template itself: what only a template carries is its own.
+  const templateFork = record?.carrier === 'neutral';
+  for (const file of templateFork ? [] : TEMPLATE_ONLY_FILES) {
     if (existsSync(join(root, file)))
       problems.push(`${file}: only the template carries this file, and the sync removes it from a tool`);
   }
 
   const pkgPath = join(root, 'package.json');
-  if (existsSync(pkgPath)) {
+  if (existsSync(pkgPath) && !templateFork) {
     try {
       problems.push(...commandProblems(JSON.parse(readFileSync(pkgPath, 'utf8'))));
     } catch (error) {
@@ -408,7 +416,7 @@ export function main() {
     return 1;
   }
   console.log(
-    `fork: joined to ${record.template}, synced at ${record.synced.slice(0, 7)}; no template-only file or command, no conflict marker; ${history}`
+    `fork: joined to ${record.template}, synced at ${record.synced.slice(0, 7)}; ${templateFork ? 'a template made from the neutral tree (its template-only files are its own)' : 'no template-only file or command'}, no conflict marker; ${history}`
   );
   return 0;
 }

@@ -60,7 +60,7 @@
 // in a file outside them fails `--survivors`, which is the point: either the file belongs
 // in WRITES, or (better) the name should be read from the one identity definition.
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isEntry } from './lib/entry.mjs';
 import { fileURLToPath } from 'node:url';
@@ -151,7 +151,20 @@ export const TEMPLATE_ONLY_FILES = [
   // The sync itself and its runner: they run from the template, against the tools.
   'scripts/template-sync.mjs',
   'scripts/template-sync.test.mjs',
-  '.github/workflows/template-sync.yml'
+  '.github/workflows/template-sync.yml',
+  // The strip and the neutral tree it builds (`pnpm neutral`): the template's own record of what is
+  // ours in it, and the guard on the lines a pull request adds to what a tool receives. They spell what
+  // they strip, so no tool carries them.
+  'scripts/lib/strip/instantiate-profile.mjs',
+  'scripts/lib/strip/instantiate-hub-text.mjs',
+  'scripts/lib/strip/instantiate-own-record.mjs',
+  'scripts/lib/strip/instantiate-brand.mjs',
+  'scripts/lib/strip/private-names.mjs',
+  'scripts/neutral.mjs',
+  'scripts/neutral.test.mjs',
+  'scripts/neutral-brand.test.mjs',
+  'scripts/carrier-guard.mjs',
+  'scripts/carrier-guard.test.mjs'
 ];
 export const TEMPLATE_ONLY_BLOCKS = [
   'README.md',
@@ -162,7 +175,7 @@ export const TEMPLATE_ONLY_BLOCKS = [
 ];
 // The commands of the files above: a tool that kept them would run a script it does not have
 // (`shell:check`, retired with its guard, leaves the tools that still carry it).
-export const TEMPLATE_ONLY_SCRIPTS = ['shell:check', 'workflows:check'];
+export const TEMPLATE_ONLY_SCRIPTS = ['shell:check', 'workflows:check', 'neutral'];
 export const TEMPLATE_ONLY_BEGIN = 'template-only:begin';
 export const TEMPLATE_ONLY_END = 'template-only:end';
 
@@ -539,6 +552,17 @@ export function rewrite(text, rules) {
   });
 }
 
+/** Removes the folders of `files` (and their parents, below `root`) that are left empty. */
+export function removeEmptyFolders(root, files) {
+  for (const file of files) {
+    for (let dir = dirname(file); dir !== '.' && dir !== ''; dir = dirname(dir)) {
+      const abs = join(root, dir);
+      if (!existsSync(abs) || lstatSync(abs).isSymbolicLink() || readdirSync(abs).length > 0) break;
+      rmdirSync(abs);
+    }
+  }
+}
+
 export function stripTemplateOnly(text) {
   const lines = text.split('\n');
   const kept = [];
@@ -766,6 +790,8 @@ function main() {
     removed.push(file);
     if (!dryRun) rmSync(join(root, file));
   }
+  // A folder the template-only files leave empty goes with them (git keeps no empty folder, the disk does).
+  if (!dryRun) removeEmptyFolders(root, removed);
   for (const file of files) {
     if (removed.includes(file)) continue;
     const abs = join(root, file);
