@@ -2,9 +2,25 @@
 // Make a tool out of this template: write the tool's name where no runtime can read it.
 //
 //   pnpm instantiate <slug> --name "<Display name>" [--domain <host>] [--cli-package <npm name>]
+//                    [--hosting container|functions] [--workspaces several|one]
 //                    [--template-commit <sha>] [--dry-run] [--no-install]
 //   node scripts/instantiate.mjs --current            prints the identity the tree carries today
 //   node scripts/instantiate.mjs --survivors <slug>   lists the lines where <slug> still stands, exit 1 when any
+//   node scripts/instantiate.mjs --parameters         prints the declaration of every parameter (PARAMETERS)
+//
+// Every parameter is declared ONCE, in PARAMETERS (table 5): the flags, their grammar, the usage
+// line and Steward's manifest (steward-template.json, held to it by scripts/steward-manifest.test.mjs)
+// all follow it. A CHOICE (a parameter with a fixed list of values and a default) is recorded in the
+// state file, the default included, and a later run reads it back: a rename keeps it, and the
+// template sync makes each tool's carrier with the choices the tool recorded (`choicesFor`,
+// `applyChoices`), so what a choice removed from a tool never comes back with a sync.
+//
+// `--hosting` is where the tool runs. `container` (the default) is the Docker image: the files of
+// the function profile (FUNCTION_FILES, table 6) leave the tool, with the line of the docs' menu,
+// its blocks of .gitignore and pnpm-workspace.yaml, and the Node version of the root package.json.
+// `functions` keeps them: Vercel functions and a Postgres behind a pooler
+// (docs/self-hosting/functions.md). A tool on `container` cannot take `functions` later from this
+// script: the files are gone from its tree.
 //
 // `--domain <host>` is the tool's cloud home too: it rewrites `IDENTITY.cloud.url`
 // (`packages/contract/src/identity.ts`, `https://<host>`), the last step of the CLI's URL
@@ -40,7 +56,7 @@
 // them, the shell carrier, and the sync itself have nothing left to guard in a tool, and a run
 // removes them with the other template-only files, and their commands from the root package.json.
 //
-// Everything the script may touch is in the four tables that follow. A name that appears
+// Everything the script may touch is in the four tables that follow; table 5 declares what it takes. A name that appears
 // in a file outside them fails `--survivors`, which is the point: either the file belongs
 // in WRITES, or (better) the name should be read from the one identity definition.
 import { execFileSync } from 'node:child_process';
@@ -112,8 +128,10 @@ export const NEVER = [
 export const TEMPLATE_ONLY_FILES = [
   // The page that walks a person through making a tool: a tool is made already.
   'docs/getting-started/make-a-tool.md',
-  // The template's declaration to Steward as something to instantiate: a tool is not one.
+  // The template's declaration to Steward as something to instantiate, and its test against
+  // PARAMETERS: a tool is not a template.
   'steward-template.json',
+  'scripts/steward-manifest.test.mjs',
   // The record of the template's own workflow files and the guard that holds a tree to it: a
   // tool receives the files by the sync pull request instead.
   'workflows-source.json',
@@ -139,7 +157,8 @@ export const TEMPLATE_ONLY_BLOCKS = [
   'README.md',
   'CONTRIBUTING.md',
   'docs/nav.yml',
-  '.github/workflows/ci.yml'
+  '.github/workflows/ci.yml',
+  '.github/workflows/functions.yml'
 ];
 // The commands of the files above: a tool that kept them would run a script it does not have
 // (`shell:check`, retired with its guard, leaves the tools that still carry it).
@@ -156,8 +175,121 @@ export const IDENTITY_SOURCES = {
   displayName: { file: 'docs/nav.yml', read: (text) => /^product:\s*(.+?)\s*$/m.exec(text)?.[1] }
 };
 
-// What a run records, at the root of the tool: the identity it wrote. The domain and the CLI
-// package cannot be read back from anywhere else, and a rename needs them.
+// ── Table 5: the parameters, declared once ────────────────────────────────────────────
+// Each one a person (or Steward, through steward-template.json) gives a run. `pattern` is the
+// grammar the run holds a value to; a `choice` has its values and its default, and a run records
+// it. REFUSED names the values the run refuses, with the reason, as the manifest's `refuse` says.
+export const PARAMETERS = [
+  {
+    name: 'slug',
+    positional: true,
+    required: true,
+    type: 'string',
+    pattern: '^[a-z][a-z0-9]{1,30}$',
+    about:
+      'One lower-case word, letters and digits, 2 to 31 characters, no hyphen: the package name, the env prefix, the CLI command and a part of identifiers.'
+  },
+  {
+    name: 'name',
+    flag: '--name',
+    required: true,
+    type: 'string',
+    about: 'The display name: one line of plain text, without quotes, backslashes or angle brackets.'
+  },
+  {
+    name: 'domain',
+    flag: '--domain',
+    type: 'string',
+    pattern: '^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$',
+    about: 'The host name it is served at, without scheme, port or path; <slug>.antasphere.com when absent.'
+  },
+  {
+    name: 'cliPackage',
+    flag: '--cli-package',
+    type: 'string',
+    pattern: '^(?=.{1,214}$)(@[a-z0-9][a-z0-9._-]*\\/)?[a-z0-9][a-z0-9._-]*$',
+    about: 'The npm name of its CLI; @antasphere/<slug> when absent.'
+  },
+  {
+    name: 'hosting',
+    flag: '--hosting',
+    type: 'choice',
+    values: ['container', 'functions'],
+    default: 'container',
+    about:
+      'Where the tool runs: the Docker image, or Vercel functions with a Postgres behind a pooler (the function files stay only with functions).'
+  },
+  {
+    name: 'workspaces',
+    flag: '--workspaces',
+    type: 'choice',
+    values: ['several', 'one'],
+    default: 'several',
+    about: 'Workspaces people create, or one workspace for everybody.'
+  }
+];
+// The combinations a run refuses, before anything is written: each `when` is a set of choices.
+export const REFUSED = [
+  {
+    when: { workspaces: 'one' },
+    because:
+      'every tool signs in through the hub, which decides who belongs to which workspace: the chassis refuses one-workspace mode on that edition'
+  }
+];
+// The flags that choose what a run does, not what the tool is.
+export const OPTIONS = [
+  '--template-commit',
+  '--dry-run',
+  '--no-install',
+  '--current',
+  '--survivors',
+  '--parameters'
+];
+export const CHOICES = PARAMETERS.filter((p) => p.type === 'choice');
+const parameter = (name) => PARAMETERS.find((p) => p.name === name);
+
+// ── Table 6: what `--hosting container` takes out of a tool ──────────────────────────
+// The files of the function profile (docs/self-hosting/functions.md): its two entries and their
+// config, the server's function modules, local mode, the deployment's env file, their workflow,
+// their tests and their page. Git pathspecs, as in WRITES.
+export const FUNCTION_FILES = [
+  'api/**',
+  'apps/server/src/functions/**',
+  'vercel.json',
+  'scripts/vercel-static.mjs',
+  'scripts/functions-local.mjs',
+  'scripts/functions-local.test.mjs',
+  'scripts/vercel-typecheck.mjs',
+  'scripts/vercel-typecheck.test.mjs',
+  'scripts/local-up.test.mjs',
+  'scripts/entry-checks-functions.test.mjs',
+  'scripts/gates.sh',
+  'deploy/functions/**',
+  'local/**',
+  '.github/workflows/functions.yml',
+  'docs/self-hosting/functions.md',
+  'apps/dashboard/playwright.functions.config.ts',
+  'apps/dashboard/e2e/start-functions.mjs',
+  'apps/dashboard/e2e/functions-env.mjs',
+  'apps/dashboard/e2e/functions-teardown.mjs',
+  'apps/dashboard/e2e/functions-upload.spec.ts',
+  'apps/server/test/integration/functions.test.ts',
+  'apps/server/test/unit/function-entries.test.ts'
+];
+// The line of the docs' menu that lists the profile's page.
+export const FUNCTION_NAV = { file: 'docs/nav.yml', line: '      - self-hosting/functions' };
+// The blocks only the profile needs, markers included: the folders its tools write, and the hoisting
+// of the one package Vercel's function builder must find at the root.
+export const FUNCTION_BLOCKS = [
+  { file: '.gitignore', begin: 'hosting:functions:begin', end: 'hosting:functions:end' },
+  { file: 'pnpm-workspace.yaml', begin: 'hosting:functions:begin', end: 'hosting:functions:end' }
+];
+// The Node version Vercel reads from the root package.json's `engines.node` (a range would give it the
+// newest), and the range a container tool keeps.
+export const FUNCTION_ENGINES = { file: 'package.json', functions: '22.x', container: '>=22' };
+
+// What a run records, at the root of the tool: the identity it wrote, and every choice. The domain
+// and the CLI package cannot be read back from anywhere else, and a rename needs them.
 export const STATE_FILE = '.instantiate.json';
 // The template a tool's birth record names (`template` in the state file, beside `birth`).
 export const TEMPLATE_NAME = 'antasphere/tool-template';
@@ -166,9 +298,9 @@ const SHA = /^[0-9a-f]{40}$/;
 // A slug is one lower-case word: it is also an env prefix (ACME_URL), a CLI command and a
 // part of identifiers (acmeTool), and a hyphen is wrong in at least one of those. Two letters
 // at least (qr is a tool), thirty-one at most.
-const SLUG = /^[a-z][a-z0-9]{1,30}$/;
-const DOMAIN = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-const NPM_NAME = /^(?=.{1,214}$)(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const SLUG = new RegExp(parameter('slug').pattern);
+const DOMAIN = new RegExp(parameter('domain').pattern);
+const NPM_NAME = new RegExp(parameter('cliPackage').pattern);
 // Words the tree uses for other things: as a slug they would make a later rename rewrite half the code.
 const RESERVED = [
   'tool',
@@ -224,6 +356,94 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** A value of a choice flag, held to its values; any other flag's value is returned as it is. */
+export function checkChoice(flag, value) {
+  const choice = CHOICES.find((p) => p.flag === flag);
+  if (choice && !choice.values.includes(value))
+    throw new Error(`${flag} is one of ${choice.values.join(', ')}, got "${value}": ${choice.about}`);
+  return value;
+}
+
+/**
+ * The choices a state file recorded, held to the same values as the flags (the file is tracked,
+ * and a hand can edit it). Only those recorded: a tool made before the choices existed has none.
+ */
+export function recordedChoices(recorded, where = STATE_FILE) {
+  const out = {};
+  for (const p of CHOICES) {
+    if (recorded?.[p.name] === undefined) continue;
+    if (!p.values.includes(recorded[p.name]))
+      throw new Error(
+        `${where}: "${p.name}" is not one of ${p.values.join(', ')}: restore the file from git`
+      );
+    out[p.name] = recorded[p.name];
+  }
+  return out;
+}
+
+/**
+ * Every choice of a run: the flag given, else the choice recorded, else the default. The
+ * combinations of REFUSED stop the run here, before anything is written. The template sync calls
+ * it with a tool's recorded choices and no flag, so a tool that recorded none is made with the
+ * defaults, the way the run made it.
+ */
+export function choicesFor(args = {}, recorded = {}) {
+  const choices = {};
+  for (const p of CHOICES)
+    choices[p.name] = checkChoice(p.flag, args[p.flag] ?? recorded[p.name] ?? p.default);
+  for (const { when, because } of REFUSED)
+    if (Object.entries(when).every(([name, value]) => choices[name] === value))
+      throw new Error(
+        `${Object.entries(when)
+          .map(([name, value]) => `${parameter(name).flag} ${value}`)
+          .join(' with ')} is refused: ${because}`
+      );
+  return choices;
+}
+
+/** The text without the lines from a begin marker to the end marker, and the blank line before them. */
+export function withoutBlock(text, { begin, end }) {
+  const lines = text.split('\n');
+  const from = lines.findIndex((line) => line.includes(begin));
+  if (from === -1) return text;
+  const to = lines.findIndex((line, i) => i > from && line.includes(end));
+  if (to === -1) throw new Error(`a ${begin} line has no ${end} line after it`);
+  const start = from > 0 && lines[from - 1] === '' ? from - 1 : from;
+  return [...lines.slice(0, start), ...lines.slice(to + 1)].join('\n');
+}
+
+/**
+ * What the choices write into a tree, the run's and the template sync's carrier alike, called with
+ * `{ choices, tracked, remove, edit }`: `tracked` resolves pathspecs against the tree, `remove`
+ * and `edit` are the caller's (a path of the tree; `edit` takes a function of the text).
+ * `--hosting container` removes the function profile (table 6); `functions` keeps the tree as it
+ * is. `--workspaces several` is the chassis's own default, and `one` is refused: it writes nothing.
+ * Returns the notes it has for the person.
+ */
+export function applyChoices({ choices, tracked, remove, edit }) {
+  const notes = [];
+  // A tree that holds none of the files any more (a tool already on container, or made before the
+  // choice existed) is left as it is: its package.json and its menu are its own by now.
+  const functionFiles = tracked(FUNCTION_FILES);
+  if (choices.hosting === 'container' && functionFiles.length > 0) {
+    for (const file of functionFiles) remove(file);
+    edit(FUNCTION_NAV.file, (text) =>
+      text
+        .split('\n')
+        .filter((line) => line !== FUNCTION_NAV.line)
+        .join('\n')
+    );
+    for (const block of FUNCTION_BLOCKS) edit(block.file, (text) => withoutBlock(text, block));
+    edit(FUNCTION_ENGINES.file, (text) => {
+      const pkg = JSON.parse(text);
+      if (pkg.engines?.node !== FUNCTION_ENGINES.functions) return text;
+      pkg.engines.node = FUNCTION_ENGINES.container;
+      return `${JSON.stringify(pkg, null, 2)}\n`;
+    });
+  }
+  return notes;
+}
+
 export function readCurrentIdentity() {
   const read = (source) => source.read(readFileSync(join(root, source.file), 'utf8'));
   const identity = { slug: read(IDENTITY_SOURCES.slug), displayName: read(IDENTITY_SOURCES.displayName) };
@@ -265,6 +485,7 @@ export function readCurrentIdentity() {
     // chosen is the safe side, losing it silently is not.
     identity.domainGiven = recorded.domain !== undefined && recorded.domainGiven !== false;
     identity.cliPackageGiven = recorded.cliPackage !== undefined && recorded.cliPackageGiven !== false;
+    Object.assign(identity, recordedChoices(recorded));
   }
   if (!identity.slug || !identity.displayName) {
     throw new Error(
@@ -353,13 +574,13 @@ function isBinary(buffer) {
 
 function parseArgs(argv) {
   const args = { positional: [] };
-  const valued = ['--name', '--domain', '--cli-package', '--survivors', '--template-commit'];
-  const flags = ['--dry-run', '--no-install', '--current'];
+  const valued = [...PARAMETERS.filter((p) => p.flag).map((p) => p.flag), '--survivors', '--template-commit'];
+  const flags = ['--dry-run', '--no-install', '--current', '--parameters'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (valued.includes(a)) {
       if (argv[i + 1] === undefined) throw new Error(`${a} needs a value`);
-      args[a] = argv[++i];
+      args[a] = checkChoice(a, argv[++i]);
     } else if (flags.includes(a)) args[a] = true;
     else if (a.startsWith('-')) throw new Error(`unknown option ${a}`);
     else args.positional.push(a);
@@ -367,8 +588,7 @@ function parseArgs(argv) {
   return args;
 }
 
-const USAGE =
-  'usage: pnpm instantiate <slug> --name "<Display name>" [--domain <host>] [--cli-package <npm name>] [--template-commit <sha>] [--dry-run] [--no-install]';
+const USAGE = `usage: pnpm instantiate <slug> --name "<Display name>" [--domain <host>] [--cli-package <npm name>]${CHOICES.map((p) => ` [${p.flag} ${p.values.join('|')}]`).join('')} [--template-commit <sha>] [--dry-run] [--no-install]`;
 
 // Where a word already stands in what the tool will keep: every tracked text file outside
 // NEVER, without the template-only files and blocks (they leave with the run).
@@ -439,6 +659,10 @@ function main() {
     return 0;
   }
   if (args['--survivors'] !== undefined) return survivors(args['--survivors']);
+  if (args['--parameters']) {
+    console.log(JSON.stringify(PARAMETERS, null, 2));
+    return 0;
+  }
 
   const [slug, ...rest] = args.positional;
   if (!slug || rest.length > 0 || !args['--name']) throw new Error(USAGE);
@@ -481,6 +705,11 @@ function main() {
       `${STATE_FILE} already records the template commit this tool was made from (${from.birth}): a tool is born once`
     );
   const birth = birthArg ?? from.birth;
+  const choices = choicesFor(args, from);
+  if (choices.hosting === 'functions' && tracked(FUNCTION_FILES).length === 0)
+    throw new Error(
+      '--hosting functions: this tree holds none of the function files (a run with --hosting container removed them, or the tool was made before the choice existed), and this script cannot bring them back. Keep --hosting container'
+    );
   const to = {
     slug,
     displayName,
@@ -499,7 +728,8 @@ function main() {
   const sameRecord =
     to.domain === (from.domain ?? to.domain) &&
     to.cliPackage === (from.cliPackage ?? to.cliPackage) &&
-    birth === from.birth;
+    birth === from.birth &&
+    CHOICES.every((p) => from[p.name] === choices[p.name]);
   if (sameNames && sameRecord) {
     console.log(
       `nothing to change: the tree already carries this identity (${to.slug}, "${to.displayName}")`
@@ -555,8 +785,29 @@ function main() {
     changed.push(file);
     if (!dryRun) writeFileSync(abs, after);
   }
+  const notes = applyChoices({
+    choices,
+    tracked,
+    remove: (file) => {
+      if (removed.includes(file) || !existsSync(join(root, file))) return;
+      const at = changed.indexOf(file);
+      if (at !== -1) changed.splice(at, 1);
+      removed.push(file);
+      if (!dryRun) rmSync(join(root, file));
+    },
+    edit: (file, change) => {
+      const abs = join(root, file);
+      if (removed.includes(file) || !existsSync(abs) || lstatSync(abs).isSymbolicLink()) return;
+      // A dry run wrote no rename: its edit reads the file as it is, and writes nothing.
+      const before = readFileSync(abs, 'utf8');
+      const after = change(before);
+      if (after === before) return;
+      if (!changed.includes(file)) changed.push(file);
+      if (!dryRun) writeFileSync(abs, after);
+    }
+  });
 
-  const record = `${JSON.stringify({ slug: to.slug, displayName: to.displayName, domain: to.domain, domainGiven: to.domainGiven, cliPackage: to.cliPackage, cliPackageGiven: to.cliPackageGiven, ...(birth === undefined ? {} : { template: from.template ?? TEMPLATE_NAME, birth }) }, null, 2)}\n`;
+  const record = `${JSON.stringify({ slug: to.slug, displayName: to.displayName, domain: to.domain, domainGiven: to.domainGiven, cliPackage: to.cliPackage, cliPackageGiven: to.cliPackageGiven, ...choices, ...(birth === undefined ? {} : { template: from.template ?? TEMPLATE_NAME, birth }) }, null, 2)}\n`;
   const stateAbs = join(root, STATE_FILE);
   if (!existsSync(stateAbs) || readFileSync(stateAbs, 'utf8') !== record) {
     changed.push(STATE_FILE);
@@ -565,12 +816,13 @@ function main() {
   changed.sort();
 
   console.log(
-    `${from.slug} ("${from.displayName}") -> ${to.slug} ("${to.displayName}"), domain ${to.domain}, CLI package ${to.cliPackage}`
+    `${from.slug} ("${from.displayName}") -> ${to.slug} ("${to.displayName}"), domain ${to.domain}, CLI package ${to.cliPackage}, ${CHOICES.map((p) => `${p.name} ${choices[p.name]}`).join(', ')}`
   );
   for (const file of removed) console.log(`  removed  ${file}`);
   for (const file of changed) console.log(`  changed  ${file}`);
   for (const file of skipped)
     console.log(`  skipped  ${file} (a symbolic link: the script never writes through one)`);
+  for (const note of notes) console.log(`  note     ${note}`);
   console.log(
     `${changed.length} file(s) changed, ${removed.length} removed${dryRun ? ' (dry run: nothing was written)' : ''}`
   );
