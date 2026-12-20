@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CARRIER_AUTHOR, commandProblems, RECORD, recordProblems } from './check-fork.mjs';
+import { CARRIER_AUTHOR, commandProblems, RECORD, recordProblems, signInHits } from './check-fork.mjs';
 import { TEMPLATE_ONLY_FILES, TEMPLATE_ONLY_SCRIPTS } from './instantiate.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'check-fork.mjs');
@@ -455,5 +455,113 @@ describe('a joined tool', () => {
     const r = check(shallow);
     assert.equal(r.code, 0, r.all);
     assert.match(r.stdout, /the history check is skipped: this is a shallow clone\n$/);
+  });
+});
+
+// The sign-in gate. Every value here is invented, and each is built, never spelled:
+// no line of this file is the shape the gate refuses.
+describe('a sign-in written under apps/dashboard/e2e/', () => {
+  const FIELD = 'Pass' + 'word';
+  const SECRET = ['planted', 'not', 'real', '42'].join('-');
+  const PERSON = ['jane', 'roe'].join('.') + '@' + 'acme-mail.io';
+  const HELPER = 'apps/dashboard/e2e/shot.dev.mjs';
+  // The helpers' sign-in as the template writes it, the very lines a made product's rewrite produces.
+  const ENV_FORM =
+    "await page.getByRole('textbox', { name: 'Email' }).fill(process.env.OWNER_EMAIL ?? 'owner@example.com');\n" +
+    `await page.getByRole('textbox', { name: '${FIELD}' }).fill(process.env.OWNER_${FIELD.toUpperCase()} ?? '');\n`;
+  const planted = (address = 'owner@example.com', password = `'${SECRET}'`) =>
+    `await page.getByRole('textbox', { name: 'Email' }).fill('${address}');\n` +
+    `await page.getByRole('textbox', { name: '${FIELD}' }).fill(${password});\n`;
+
+  test('a string literal passed to the fill of a Password field is a hit, on its line', () => {
+    assert.deepEqual(signInHits(planted()), [{ line: 2, kind: 'password' }]);
+  });
+
+  test('the environment form passes, and so does an address at example.com', () => {
+    assert.deepEqual(signInHits(ENV_FORM), []);
+    assert.deepEqual(
+      signInHits(planted('owner@example.com', `process.env.OWNER_${FIELD.toUpperCase()}`)),
+      []
+    );
+  });
+
+  test('a literal left as the fallback of the environment is still a hit', () => {
+    const text = planted('owner@example.com', `process.env.OWNER_${FIELD.toUpperCase()} ?? '${SECRET}'`);
+    assert.deepEqual(signInHits(text), [{ line: 2, kind: 'password' }]);
+  });
+
+  test('the field is read across a chain of lines, by label or by a name declared for it', () => {
+    const chained = `await page\n  .getByLabel(/${FIELD.toLowerCase()}/i)\n  .first()\n  .fill('${SECRET}');\n`;
+    assert.deepEqual(signInHits(chained), [{ line: 4, kind: 'password' }]);
+    const named = `const field = page.getByLabel('${FIELD}');\nawait field.fill(\`${SECRET}\`);\n`;
+    assert.deepEqual(signInHits(named), [{ line: 2, kind: 'password' }]);
+    // A literal in another field, or an interpolation alone, is no password written.
+    assert.deepEqual(signInHits("await page.getByLabel('Name').fill('Ada');\n"), []);
+    assert.deepEqual(signInHits(`await page.getByLabel('${FIELD}').fill(\`\${who.secret}\`);\n`), []);
+  });
+
+  test("a person's address is a hit; a reserved example domain or a role mailbox is not", () => {
+    assert.deepEqual(signInHits(planted(PERSON, 'who.secret')), [{ line: 1, kind: 'address' }]);
+    for (const address of [
+      'owner@example.com',
+      'a@example.org',
+      'b@mail.example.net',
+      'walk@drill.test',
+      'c@tool.example',
+      'noreply@acme-mail.io'
+    ])
+      assert.deepEqual(signInHits(`const who = '${address}';\n`), [], address);
+  });
+
+  test("an SSH remote's git account is no person; an invented person's address beside it still is", () => {
+    const remotes =
+      "const remote = 'git@github.com:acme/sample.git';\n" +
+      "const url = 'ssh://git@github.com/acme/sample.git';\n";
+    assert.deepEqual(signInHits(remotes), []);
+    assert.deepEqual(signInHits(`${remotes}const who = '${PERSON}';\n`), [{ line: 3, kind: 'address' }]);
+  });
+
+  /** A template tree (a template-only file in it) with one helper of the given text. */
+  function templateWith(text) {
+    const dir = scratch('signin');
+    git(dir, 'init', '-q', '-b', 'main');
+    write(dir, TEMPLATE_ONLY_FILES[0], 'only the template carries this\n');
+    write(dir, HELPER, `import { chromium } from 'playwright';\n${text}`);
+    commit(dir, 'template');
+    return dir;
+  }
+
+  test('the check fails in the template on a planted literal, naming file and line, never the text', () => {
+    const r = check(templateWith(planted(PERSON)));
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.stderr, /^fork: 2 problem\(s\) with a sign-in written under apps\/dashboard\/e2e\/:/);
+    assert.match(r.stderr, new RegExp(`${HELPER}:2: a person's e-mail address`));
+    assert.match(
+      r.stderr,
+      new RegExp(`${HELPER}:3: a string literal is passed to the fill of a Password field`)
+    );
+    assert.ok(!r.all.includes(SECRET) && !r.all.includes(PERSON), 'the output echoes a planted value');
+  });
+
+  test('the check passes in the template on the environment form', () => {
+    const r = check(templateWith(ENV_FORM));
+    assert.equal(r.code, 0, r.all);
+    assert.equal(r.stdout, 'fork: this is the template: nothing to check\n');
+  });
+
+  test('the check fails in a joined tool too, and in one not joined yet', () => {
+    const tool = copy(joinedTool());
+    write(tool, 'apps/dashboard/e2e/shot.desk.mjs', planted());
+    commit(tool, 'a helper of its own');
+    const r = check(tool);
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.stderr, /apps\/dashboard\/e2e\/shot\.desk\.mjs:2: a string literal is passed/);
+    assert.ok(!r.all.includes(SECRET), 'the output echoes the planted value');
+
+    const unjoined = scratch('signin-unjoined');
+    git(unjoined, 'init', '-q', '-b', 'dev');
+    write(unjoined, HELPER, planted());
+    commit(unjoined, 'chore: scaffold');
+    assert.equal(check(unjoined).code, 1);
   });
 });

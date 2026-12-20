@@ -1,4 +1,5 @@
-// Phone screenshots of the local dev stack as the owner: a page, then the drawer open, then
+// Phone screenshots of the local dev stack as the owner (OWNER_EMAIL and OWNER_PASSWORD from the
+// environment): a page, then the drawer open, then
 // a tap on a drawer entry. usage (from apps/dashboard):
 //   node e2e/shot.phone.mjs <path> <out-prefix> [--base http://localhost:5200] [--drawer] [--tap "Settings"] [--full]
 import { chromium } from '@playwright/test';
@@ -8,6 +9,13 @@ const opt = (k, d) => {
   return i >= 0 ? rest[i + 1] : d;
 };
 const base = opt('--base', 'http://localhost:5200');
+// No sign-in written here: the owner's address and password come from the environment, or nothing opens.
+if (!process.env.OWNER_EMAIL || !process.env.OWNER_PASSWORD) {
+  console.error(
+    "shot.phone: set OWNER_EMAIL and OWNER_PASSWORD (the local stack owner's sign-in) in the environment"
+  );
+  process.exit(1);
+}
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 390, height: 844 },
@@ -21,8 +29,8 @@ page.on('console', (m) => {
   if (m.type() === 'error') errors.push(m.text());
 });
 await page.goto(base + '/login');
-await page.getByRole('textbox', { name: 'Email' }).fill('romain@antasphere.com');
-await page.getByRole('textbox', { name: 'Password' }).fill('devpassword123');
+await page.getByRole('textbox', { name: 'Email' }).fill(process.env.OWNER_EMAIL ?? 'owner@example.com');
+await page.getByRole('textbox', { name: 'Password' }).fill(process.env.OWNER_PASSWORD ?? '');
 await page.getByRole('button', { name: 'Sign in' }).click();
 await page.waitForURL((u) => !u.pathname.startsWith('/login'));
 await page.goto(base + path);

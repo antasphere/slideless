@@ -125,7 +125,7 @@ export const ARCHITECTURE_DECK_HTML = page(
       '<h2>Restons en contact</h2>',
       `<form data-slideless-form="contact" data-slideless-success="${REALDECK_SUCCESS}">`,
       '  <input id="f-name" name="name" placeholder="Votre nom">',
-      '  <input id="f-mail" name="email" placeholder="vous@exemple.be">',
+      '  <input id="f-mail" name="email" placeholder="vous@example.com">',
       '  <button id="f-send" type="submit">Envoyer</button>',
       '</form>'
     ].join('\n'),
@@ -199,7 +199,7 @@ export const HASH_DECK_HTML = page(
     [
       '<h2>Votre avis</h2>',
       '<form data-slideless-form="avis">',
-      '  <input id="f-mail" name="email" placeholder="vous@exemple.be">',
+      '  <input id="f-mail" name="email" placeholder="vous@example.com">',
       '  <button id="f-send" type="submit">Envoyer</button>',
       '</form>'
     ].join('\n')
