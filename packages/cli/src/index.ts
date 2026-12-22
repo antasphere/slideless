@@ -53,7 +53,7 @@ export {
  * request (push --new / --id excepted). R6, src/folder-site.ts.
  */
 
-const VERSION = '0.16.2';
+const VERSION = '0.17.0';
 
 /**
  * The Slideless command groups, handed to the chassis program, which places
