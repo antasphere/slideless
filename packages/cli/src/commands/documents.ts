@@ -14,6 +14,7 @@ import {
 } from '@slideless/contract';
 import { CliApiRefusal, CliUsageError, printJson, table, type CliIo } from '@antasphere/chassis-cli';
 import { requireApiKey, resolveContext, type CliContext } from '../cli.js';
+import { ensuredProjectId, isSlugRef, parseProjectRef } from '../project-refs.js';
 import { resolveReference } from '../references.js';
 import { listReferences } from './content.js';
 
@@ -102,17 +103,27 @@ export function registerDocumentCommands(program: Command, io: CliIo): void {
     .requiredOption('--from <template>', 'the template: its id, its title, or the start of its title')
     .requiredOption('--data <file>', 'the JSON file holding the data')
     .option('--title <title>', "the document's title (default: the template's)")
-    .option('--project <id>', 'link the document to this project (repeatable)', collect, [])
+    .option(
+      '--project <project>',
+      'link the document to this project, by its slug or its id (repeatable)',
+      collect,
+      []
+    )
     .action(async (opts: { from: string; data: string; title?: string; project: string[] }, cmd: Command) => {
       const ctx = resolveContext(cmd, io);
       const data = await readJsonObject(opts.data, '--data');
+      const wanted = opts.project.map(parseProjectRef);
       await requireApiKey(ctx);
       const template = await resolveTemplate(ctx, opts.from);
+      // A slug goes through `ensure`, like a push: the project is made when
+      // only its team exists. An id is the server's to judge, with the document.
+      const projectIds = new Set<string>();
+      for (const ref of wanted) projectIds.add(isSlugRef(ref) ? await ensuredProjectId(ctx, ref) : ref);
       const written = await refusalsWithDetails(() =>
         ctx.client.createDocument(template.id, {
           data,
           ...(opts.title !== undefined ? { title: opts.title } : {}),
-          ...(opts.project.length > 0 ? { projectIds: opts.project } : {})
+          ...(projectIds.size > 0 ? { projectIds: [...projectIds] } : {})
         })
       );
       if (ctx.json) return printJson(io, written);

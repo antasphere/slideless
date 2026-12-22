@@ -703,10 +703,11 @@ describe('push --project', () => {
     );
     expect(await run(argv('push', dir, '--project', PROJECT, '--json'), h.io)).toBe(0);
     const parsed = JSON.parse(h.out()) as {
-      projectLinks: Array<{ projectId: string; linked: boolean; error?: string }>;
+      projectLinks: Array<{ project: string; projectId: string; linked: boolean; error?: string }>;
     };
     expect(parsed.projectLinks).toEqual([
       {
+        project: PROJECT,
         projectId: PROJECT,
         linked: false,
         error: 'You need the editor role on this project to put a deck in it.'
