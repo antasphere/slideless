@@ -691,8 +691,10 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
   // one reporter (a refused project is a `linked: false` row, never an abort).
   // The map is id → the name typed: a slug and the id of the same project are
   // one link too. It comes LAST of the pre-flight: it is the one step that can
-  // write (the project of a slug is made from its team), so everything else
-  // that refuses this push has already been asked.
+  // write (the project of a slug is made from its team), so what this command
+  // refuses by itself has already been asked. What only the server judges (the
+  // title, the deck's schema, a second project) can still refuse after it, and
+  // leaves the project its team's next push will use.
   if (!existingId && !['presentation', 'app', 'plan'].includes(opts.kind as string)) {
     throw new CliUsageError('--kind must be presentation, app, or plan');
   }

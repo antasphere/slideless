@@ -223,6 +223,16 @@ describe('push --project <slug>, an existing deck, and projects link', () => {
     }
   });
 
+  it('an instance older than the slugs is said to be one', async () => {
+    const h = routedHarness([
+      linkRoute(() => refusal(400, 'validation_error', [{ path: ['projectId'], message: 'Invalid UUID' }])),
+      ensured()
+    ]);
+    expect(await run(argv('projects', 'link', 'acme', DECK.id), h.io)).toBe(1);
+    expect(h.err()).toContain('This instance does not name projects by slug yet');
+    expect(h.calls).toHaveLength(1);
+  });
+
   it('an id that names nothing is a refusal, never an ensure', async () => {
     const h = routedHarness([linkRoute(() => refusal(404, 'project_not_found')), ensured()]);
     expect(await run(argv('projects', 'link', PROJECT, DECK.id), h.io)).toBe(1);
@@ -351,6 +361,14 @@ describe('document create --project <slug>', () => {
       ['acme', PROJECT_2],
       [PROJECT, PROJECT_2]
     ]);
+  });
+
+  it('an instance older than the slugs is said to be one, and nothing is made', async () => {
+    const old = refusal(400, 'validation_error', [{ path: ['projectIds', 0], message: 'Invalid UUID' }]);
+    const { rc, h } = await create([instances(() => old), ensured()]);
+    expect(rc).toBe(1);
+    expect(h.err()).toContain('This instance does not name projects by slug yet');
+    expect(sent(h.calls)).toHaveLength(1);
   });
 
   it('a document refused for its data makes no project; a refused id is not ensured, and never loops', async () => {
@@ -610,8 +628,38 @@ describe('projects slugs-from-exos', () => {
     ]);
     expect(await run(argv('projects', 'slugs-from-exos', '--apply'), h.io)).toBe(0);
     expect(h.calls.some((c) => c.method === 'PATCH')).toBe(false);
-    expect(h.out()).toContain('left alone: marc (manager) is on it and not in its project team');
+    expect(h.out()).toContain('left alone: marc <marc@x.co> (manager) is on it and not in its project team');
     expect(h.out()).toContain(`slideless projects update ${ONE.id} --slug acme`);
+    expect(h.out()).toContain(`slideless projects archive ${ONE.id}`);
+  });
+
+  it('sitting in ANOTHER team of the workspace makes nobody an insider, nor an owner', async () => {
+    const h = routedHarness([
+      me('owner'),
+      {
+        method: 'GET',
+        path: /\/teams\/t-design\/members$/,
+        reply: () => ({ body: { members: [{ userId: 'marc', role: 'member' }], nextCursor: null } })
+      },
+      ...lists([ONE], [team('acme', 1), team('design', 1, 'team')], [person('marc')], [{ userId: 'lena' }]),
+      patch(() => ({ body: { ...ONE, slug: 'acme' } }))
+    ]);
+    expect(await run(argv('projects', 'slugs-from-exos', '--apply'), h.io)).toBe(0);
+    expect(h.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    expect(h.out()).toContain('left alone: marc <marc@x.co> (manager)');
+  });
+
+  // The team's list here is as old as its people's last visit: who was taken off
+  // it at the account site is still on it, so the person who runs this is told.
+  it('a row that will be written says who is on the project in their own name, insiders included', async () => {
+    const h = routedHarness([
+      me('owner'),
+      ...lists([ONE], [team('acme', 1)], [person('camille'), person('marc')], [{ userId: 'marc' }])
+    ]);
+    expect(await run(argv('projects', 'slugs-from-exos'), h.io)).toBe(0);
+    expect(h.out()).toContain(
+      'becomes editor of it; on it in their own name: camille <camille@x.co> (manager), marc <marc@x.co> (manager)'
+    );
   });
 
   it('the team’s own people are found on every page, and the plan says the role the team loses', async () => {

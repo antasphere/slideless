@@ -1113,10 +1113,15 @@ value that is no slug, and an archived project. It also leaves alone a project t
 somebody outside its project team is on, unless they are an owner or an admin (you, and
 those a team of the workspace lists): they
 would read what the team puts there, so the line names them and prints the `projects
-update` command to run once you know they belong. `--json` is `{ workspace, applied,
+update` command to run once you know they belong. If the project is not the team's,
+archive it: the team's next push then makes its own. For a project that would be given
+its slug, the line names who is on it in their own name, the team's people included:
+the team's list here is refreshed for a person when they come back, so somebody taken
+off the team at the account site can still be on it. `--json` is `{ workspace, applied,
 projects, unstamped }`, one row per stamped project with its `status` (`set`,
 `already`, `other_slug`, `collision`, `malformed`, `archived`,
-`outsiders`), its `team` and `teamRole`, its `conflictsWith`, its `outsiders`, and after `--apply` its `written` and `error`. A slug the
+`outsiders`), its `team` and `teamRole`, its `conflictsWith`, its `people` (who is on it
+in their own name) and its `outsiders`, each with an `email`, and after `--apply` its `written` and `error`. A slug the
 instance refuses does not stop the others; the command then exits 1. `archive` takes a project out of the default listing
 and makes it read-only; nothing is ever deleted, and `unarchive` brings it back.
 
@@ -1164,9 +1169,11 @@ for an id) rather than an empty page.
 does not exist here yet, it makes the project when you sit in the project team of
 that slug, and the deck is its first. The two branches differ on purpose. On a **new deck** the projects ride in the commit itself: one
 transaction, and a project that does not qualify refuses the whole push, so a
-new deck is never half-placed. The project of a slug is made last, once nothing
-else refuses the push; with two slugs that both have to be made, the first project
-stays, empty, when the second is refused. On an **existing deck** (the folder's
+new deck is never half-placed. The project of a slug is made after the kind, the
+file cap and every id have been checked, and before the upload. What only the server
+judges can still refuse the push after that (the title, the deck's `schema.json`,
+another slug that names nothing for you): the project then stays, empty, for the next
+push. On an **existing deck** (the folder's
 `.slideless.json` names one) the version is committed first and each project is
 linked after it, one call each: the push stays a success, the summary's
 `projects:` line names what the deck is in, and a project that refused prints its

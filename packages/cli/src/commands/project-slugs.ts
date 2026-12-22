@@ -61,11 +61,13 @@ export type SlugPlanStatus =
   /** People or teams outside its project team are on it: they would read what the team puts there. */
   | 'outsiders';
 
-/** Someone on the project who is neither in its team nor an owner or admin of the workspace. */
-export interface SlugPlanOutsider {
+/** A person or a team on the project by an entry of their own. */
+export interface SlugPlanEntry {
   kind: 'person' | 'team';
   id: string;
   name: string;
+  /** A person's address: a display name is chosen by who bears it. Null for a team. */
+  email: string | null;
   role: ProjectRole;
 }
 
@@ -83,8 +85,16 @@ export interface SlugPlanRow {
   team: { teamId: string; name: string; membersCount: number } | null;
   /** The role that team already holds on the project, given by hand; null = not on it. */
   teamRole: ProjectRole | null;
-  /** On `outsiders`: who they are. */
-  outsiders: SlugPlanOutsider[];
+  /**
+   * Who holds a place on the project in their own name, whatever they are to
+   * its team. They keep reading what lands there, and the team's list here is
+   * as old as its people's last visit: somebody taken off the team at the
+   * account site stays on it until they come back. So a row that will be
+   * written says them too, and the person who runs this judges.
+   */
+  people: SlugPlanEntry[];
+  /** On `outsiders`: those on it who are neither in its team nor known owners or admins. */
+  outsiders: SlugPlanEntry[];
 }
 
 /** The slug Exos wrote on the project, or null when there is no stamp at all. */
@@ -130,6 +140,7 @@ export function planSlugs(projects: readonly Project[], teams: readonly Team[]):
       conflictsWith: status === 'collision' ? others.map((o) => ({ projectId: o.id, name: o.name })) : [],
       team: team ? { teamId: team.id, name: team.name, membersCount: team.membersCount } : null,
       teamRole: null,
+      people: [],
       outsiders: []
     };
   });
@@ -159,23 +170,30 @@ export function withAccess(
     admins: ReadonlySet<string>;
   }
 ): SlugPlanRow {
-  const outsiders = on.members.flatMap((m): SlugPlanOutsider[] => {
-    if (m.kind === 'team') {
-      return m.teamId === on.ownTeam?.id ? [] : [{ kind: 'team', id: m.teamId, name: m.name, role: m.role }];
-    }
-    if (on.admins.has(m.userId) || on.ownPeople.has(m.userId)) return [];
-    return [{ kind: 'person', id: m.userId, name: m.name || m.email, role: m.role }];
-  });
+  const entries = on.members.map((m): SlugPlanEntry =>
+    m.kind === 'team'
+      ? { kind: 'team', id: m.teamId, name: m.name, email: null, role: m.role }
+      : { kind: 'person', id: m.userId, name: m.name, email: m.email, role: m.role }
+  );
+  const outsiders = entries.filter((e) =>
+    e.kind === 'team' ? e.id !== on.ownTeam?.id : !on.admins.has(e.id) && !on.ownPeople.has(e.id)
+  );
   const held = on.members.find((m) => m.kind === 'team' && m.teamId === on.ownTeam?.id);
   return {
     ...row,
     status: outsiders.length > 0 ? 'outsiders' : row.status,
     teamRole: held?.role ?? null,
+    people: entries.filter((e) => e.kind === 'person'),
     outsiders
   };
 }
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+
+const nameOf = (e: SlugPlanEntry): string => {
+  if (e.kind === 'team') return `the team "${e.name}" (${e.role})`;
+  return `${e.name ? `${e.name} <${e.email}>` : e.email} (${e.role})`;
+};
 
 /** What a row says to the person, after its name and its stamp. */
 function explain(row: SlugPlanRow, done: boolean): string {
@@ -187,7 +205,9 @@ function explain(row: SlugPlanRow, done: boolean): string {
             ? ` (${done ? 'it was' : 'it is'} ${row.teamRole} ${done ? 'before' : 'today'})`
             : '')
         : 'no project team has this slug yet, so nobody gains access';
-      return `${done ? 'given' : 'would be given'} the slug; ${gain}`;
+      const own =
+        row.people.length > 0 ? `; on it in their own name: ${row.people.map(nameOf).join(', ')}` : '';
+      return `${done ? 'given' : 'would be given'} the slug; ${gain}${own}`;
     }
     case 'already':
       return 'already has it';
@@ -200,13 +220,12 @@ function explain(row: SlugPlanRow, done: boolean): string {
     case 'archived':
       return 'left alone: archived, so read-only';
     case 'outsiders': {
-      const who = row.outsiders
-        .map((o) => `${o.kind === 'team' ? `the team "${o.name}"` : o.name} (${o.role})`)
-        .join(', ');
+      const who = row.outsiders.map(nameOf).join(', ');
       return (
         `left alone: ${who} ${row.outsiders.length === 1 ? 'is' : 'are'} on it and not in its project team, ` +
         `and would read what the team puts there. If that is right: ` +
-        `slideless projects update ${row.projectId} --slug ${row.stamp}`
+        `slideless projects update ${row.projectId} --slug ${row.stamp}. If this is not the team's project: ` +
+        `slideless projects archive ${row.projectId}, and the team's next push makes its own`
       );
     }
   }

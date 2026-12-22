@@ -133,7 +133,9 @@ deck is put in a project (`projectIds` on an upload or a document,
 `slideless_link_presentation_to_project`), a slug whose project does not exist here yet makes it, for
 someone who sits in the project team of that slug at the account site, or for an owner or an admin of
 the workspace ([Projects](../concepts/projects.md#a-project-of-your-organization-reaches-its-people-by-itself)).
-The project is made last, once nothing else refuses the call. A slug
+On an upload the project is made before the files are sent, so an upload the server then refuses (a
+`schema.json` that is not one, a wrong path) leaves it there, empty, for the next one; a document
+refused for its data and a link that is refused leave none. A slug
 that names nothing for the credential answers `project_not_found`, the same as a project it cannot read.
 
 The `/mcp` transport caps request bodies at 1 MiB, so inline uploads are

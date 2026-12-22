@@ -100,7 +100,14 @@ It leaves alone, and names, a project that already has another slug, two project
 one, a slug another project holds, and an archived project. It leaves alone too a project that somebody
 outside its project team is on, because they would read what the team puts there: it names them, and
 you give that project its slug by hand once you know they belong. (You do not count, nor
-does an owner or an admin one of the workspace's teams lists: they read every project anyway.) Until such a project has its slug, Slideless
+does an owner or an admin one of the workspace's teams lists: they read every project anyway.) If the project is not the
+team's, archive it, and the team's next push makes its own.
+
+The plan names, too, whoever is on a project in their own name before it gives it its slug: they keep
+their place on it. Read those names. Slideless learns that somebody was taken off a team when that
+person next comes back, so the team's list may still count them.
+
+Until a project Exos made has its slug, Slideless
 refuses to make a second project under it: a push to that slug answers that there is no such project,
 rather than landing the deck beside the others.
 
