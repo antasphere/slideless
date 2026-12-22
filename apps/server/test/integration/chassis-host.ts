@@ -27,5 +27,8 @@ export const host: ChassisTestHost<HostBootResult, HostBootOverrides> = {
   identity: IDENTITY,
   hubClientId: 'tool-slideless-cloud',
   scopes: { read: 'presentations:read', write: 'presentations:write', dataExport: 'data:export' },
-  probeRoute: '/api/v1/presentations'
+  probeRoute: '/api/v1/presentations',
+  // `tool.ts` hands `core.projects` out as `projects`, so the chassis's test of
+  // `bind` and `release` through a booted tool runs on this composition too.
+  projects: true
 };
