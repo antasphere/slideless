@@ -95,8 +95,8 @@ slideless projects slugs-from-exos --apply
 It leaves alone, and names, a project that already has another slug, two projects that carry the same
 one, a slug another project holds, and an archived project. It leaves alone too a project that somebody
 outside its project team is on, because they would read what the team puts there: it names them, and
-you give that project its slug by hand once you know they belong. (An owner or an admin of the
-workspace reads every project and does not count.) Until such a project has its slug, Slideless
+you give that project its slug by hand once you know they belong. (You do not count, nor
+does an owner or an admin one of the workspace's teams lists: they read every project anyway.) Until such a project has its slug, Slideless
 refuses to make a second project under it: a push to that slug answers that there is no such project,
 rather than landing the deck beside the others.
 

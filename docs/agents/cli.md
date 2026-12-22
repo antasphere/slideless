@@ -1110,7 +1110,8 @@ change and which team would become editor of it (and the role it holds there tod
 when somebody gave it another one). It leaves alone, and names, a
 project with another slug, a slug two projects claim or another project holds, a
 value that is no slug, and an archived project. It also leaves alone a project that
-somebody outside its project team is on, unless they own or run the workspace: they
+somebody outside its project team is on, unless they are an owner or an admin (you, and
+those a team of the workspace lists): they
 would read what the team puts there, so the line names them and prints the `projects
 update` command to run once you know they belong. `--json` is `{ workspace, applied,
 projects, unstamped }`, one row per stamped project with its `status` (`set`,

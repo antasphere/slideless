@@ -290,4 +290,34 @@ describe('slideless CLI against a live instance', () => {
     const gone = await cli(['get', linkedId], memberKey);
     expect(gone.code).toBe(1);
   });
+
+  // With a real key against the real allowlist: every read the plan needs is
+  // one a key may make (PRDCT-6938).
+  it('slugs-from-exos plans, names who is outside, and writes, with the key a sign-in leaves', async () => {
+    const make = async (name: string, slug: string) => {
+      const metadata = JSON.stringify({ exos: { slug } });
+      const made = await cli(['projects', 'create', name, '--metadata', metadata, '--json'], writeKey);
+      return (JSON.parse(made.out) as { id: string }).id;
+    };
+    const own = await make('Stamped', 'cli-stamped');
+    const shared = await make('Shared', 'cli-shared');
+    const seat = ['projects', 'members', 'add', shared, MEMBER.email, '--role', 'viewer'];
+    expect((await cli(seat, writeKey)).code).toBe(0);
+    expect((await cli(['teams', 'create', 'CLI crew'], writeKey)).code).toBe(0);
+
+    const statuses = async (...flags: string[]) => {
+      const ran = await cli(['projects', 'slugs-from-exos', ...flags, '--json'], writeKey);
+      expect(ran.err).toBe('');
+      const { projects } = JSON.parse(ran.out) as {
+        projects: Array<{ projectId: string; status: string; written: boolean }>;
+      };
+      return Object.fromEntries(projects.map((p) => [p.projectId, [p.status, p.written]]));
+    };
+    expect(await statuses()).toEqual({ [own]: ['set', false], [shared]: ['outsiders', false] });
+    expect(await statuses('--apply')).toEqual({ [own]: ['set', true], [shared]: ['outsiders', false] });
+    expect(await statuses()).toEqual({ [own]: ['already', false], [shared]: ['outsiders', false] });
+    const refused = await cli(['projects', 'slugs-from-exos'], memberKey);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('Only an owner or an admin');
+  });
 });

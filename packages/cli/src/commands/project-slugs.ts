@@ -4,7 +4,8 @@ import {
   type Project,
   type ProjectMember,
   type ProjectRole,
-  type Team
+  type Team,
+  type TeamMemberInfo
 } from '@antasphere/chassis-contract';
 import {
   CliApiRefusal,
@@ -218,20 +219,36 @@ async function everyRow<T>(
   return drainPages(await read(), (cursor) => read(cursor));
 }
 
-/** The plan with each row that would be written held against who is on the project. Reads only. */
+/**
+ * The plan with each row that would be written held against who is on the
+ * project. Reads only, and only what a key may read: the workspace's member
+ * list is a person's page, closed to every key, so the owners and admins are
+ * the ones the teams' own lists name (each seat carries the person's role in
+ * the workspace) and the person running this. An owner in no team at all is
+ * therefore named like anybody else, which holds a slug back and grants
+ * nothing.
+ */
 async function readAccess(
   ctx: CliContext,
   plan: readonly SlugPlanRow[],
-  teams: readonly Team[]
+  teams: readonly Team[],
+  runBy: string
 ): Promise<SlugPlanRow[]> {
   if (!plan.some((row) => row.status === 'set')) return [...plan];
-  const members = await everyRow(async (cursor) => {
-    const page = await ctx.client.members({ limit: 100, ...(cursor ? { cursor } : {}) });
-    return { rows: page.members, nextCursor: page.nextCursor };
-  });
-  const admins = new Set(
-    members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId)
-  );
+  const peopleOf = new Map<string, TeamMemberInfo[]>();
+  for (const team of teams) {
+    peopleOf.set(
+      team.id,
+      await everyRow(async (cursor) => {
+        const page = await ctx.client.teamMembers(team.id, { limit: 100, ...(cursor ? { cursor } : {}) });
+        return { rows: page.members, nextCursor: page.nextCursor };
+      })
+    );
+  }
+  const admins = new Set([runBy]);
+  for (const m of [...peopleOf.values()].flat()) {
+    if (m.role === 'owner' || m.role === 'admin') admins.add(m.userId);
+  }
   const out: SlugPlanRow[] = [];
   for (const row of plan) {
     if (row.status !== 'set') {
@@ -239,25 +256,15 @@ async function readAccess(
       continue;
     }
     const ownTeam = ownTeamOf(row.stamp, teams);
-    const on = await everyRow(async (cursor) => {
+    const members = await everyRow(async (cursor) => {
       const page = await ctx.client.projectMembers(row.projectId, {
         limit: 100,
         ...(cursor ? { cursor } : {})
       });
       return { rows: page.members, nextCursor: page.nextCursor };
     });
-    const seated = ownTeam
-      ? await everyRow(async (cursor) => {
-          const page = await ctx.client.teamMembers(ownTeam.id, {
-            limit: 100,
-            ...(cursor ? { cursor } : {})
-          });
-          return { rows: page.members, nextCursor: page.nextCursor };
-        })
-      : [];
-    out.push(
-      withAccess(row, { members: on, ownTeam, ownPeople: new Set(seated.map((m) => m.userId)), admins })
-    );
+    const seated = ownTeam ? peopleOf.get(ownTeam.id)! : [];
+    out.push(withAccess(row, { members, ownTeam, ownPeople: new Set(seated.map((m) => m.userId)), admins }));
   }
   return out;
 }
@@ -301,7 +308,7 @@ export function registerProjectSlugCommands(projects: Command, io: CliIo): void 
           409
         );
       }
-      const plan = await readAccess(ctx, planSlugs(held.projects, held.teams), held.teams);
+      const plan = await readAccess(ctx, planSlugs(held.projects, held.teams), held.teams, me.user.id);
       const failed = new Map<string, string>();
       if (opts.apply) {
         for (const row of plan) {

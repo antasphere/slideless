@@ -511,7 +511,9 @@ describe('projects slugs-from-exos', () => {
   const me = (role: string): Route => ({
     method: 'GET',
     path: /\/api\/v1\/me$/,
-    reply: () => ({ body: { role, workspace: { id: 'w1', name: 'Antasphere' }, workspaces: [] } })
+    reply: () => ({
+      body: { user: { id: 'camille' }, role, workspace: { id: 'w1', name: 'Antasphere' }, workspaces: [] }
+    })
   });
   const paged = (path: RegExp, key: string, rows: unknown[]): Route => ({
     method: 'GET',
@@ -527,10 +529,6 @@ describe('projects slugs-from-exos', () => {
     on: ProjectMember[] = [person('camille')],
     seated: unknown[] = []
   ): Route[] => [
-    paged(/\/api\/v1\/members$/, 'members', [
-      { userId: 'marc', role: 'member' },
-      { userId: 'camille', role: 'owner' }
-    ]),
     paged(/\/api\/v1\/projects\/[^/]+\/members$/, 'members', on),
     paged(/\/api\/v1\/teams\/[^/]+\/members$/, 'members', seated),
     paged(/\/api\/v1\/teams$/, 'teams', teams),
@@ -629,6 +627,19 @@ describe('projects slugs-from-exos', () => {
     ]);
     expect(await run(argv('projects', 'slugs-from-exos'), h.io)).toBe(0);
     expect(h.out()).toContain('its team ("ACME", 2 people) becomes editor of it (it is manager today)');
+  });
+
+  it('another owner or admin is known by any team’s list, on any page; the workspace’s own is never asked', async () => {
+    const seated = [
+      { userId: 'lena', role: 'member' },
+      { userId: 'olga', role: 'admin' }
+    ];
+    const rows: Route[] = lists([ONE], [team('founders', 2, 'team')], [person('olga')], seated);
+    const h = routedHarness([me('owner'), ...rows]);
+    expect(await run(argv('projects', 'slugs-from-exos'), h.io)).toBe(0);
+    expect(h.out()).toContain('1 slug to write');
+    // No key reads `/members`: asked, the server refuses the whole command.
+    expect(h.calls.some((c) => c.path.startsWith('/api/v1/members'))).toBe(false);
   });
 
   it('one refusal stops nothing, is said, and the command fails', async () => {
