@@ -62,11 +62,12 @@
       accessorKey: 'name',
       header: ({ column }) =>
         renderComponent(DataTableColumnHeader, { column, title: t('projects.colName') }),
-      // SECURITY: the name and the description are USER-AUTHORED; the cell
-      // renders both through text interpolation. Never {@html}.
+      // SECURITY: the name, the slug and the description are USER-AUTHORED;
+      // the cell renders all three through text interpolation. Never {@html}.
       cell: ({ row }) =>
         renderComponent(ProjectNameCell, {
           name: row.original.name,
+          slug: row.original.slug,
           description: row.original.description
         }),
       meta: { title: t('projects.colName') }

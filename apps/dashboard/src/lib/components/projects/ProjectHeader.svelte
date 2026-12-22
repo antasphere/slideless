@@ -15,6 +15,7 @@
   import { errorMessage } from '$lib/api';
   import { projects } from '$lib/projects/client';
   import { projectCan } from '$lib/projects/can';
+  import { projectRefusalKey, errorCode } from '$lib/projects/errors';
   import type { Project } from '$lib/projects/types';
   import { projectRoleTag, stateTag } from '$lib/tags';
   import { toast } from 'svelte-sonner';
@@ -34,21 +35,41 @@
   let editLoading = $state(false);
   let name = $state('');
   let description = $state('');
+  let slug = $state('');
+  // A project bound to its team on the account site: its slug follows the team's.
+  const slugLocked = $derived(project.hubTeamId !== null);
 
   function openEditDialog() {
     name = project.name;
     description = project.description ?? '';
+    slug = project.slug ?? '';
     showEditDialog = true;
+  }
+
+  /**
+   * The slug half of the edit: nothing when the field is unchanged (or the
+   * project is bound, its slug read-only), `null` when a slug was emptied,
+   * the new slug otherwise.
+   */
+  function slugChange(): { slug?: string | null } {
+    const next = slug.trim();
+    if (slugLocked || next === (project.slug ?? '')) return {};
+    return { slug: next === '' ? null : next };
   }
 
   async function submitEdit() {
     editLoading = true;
     try {
-      await projects.update(project.id, { name: name.trim(), description: description.trim() || null });
+      await projects.update(project.id, {
+        name: name.trim(),
+        description: description.trim() || null,
+        ...slugChange()
+      });
       showEditDialog = false;
       toast.success(t('projects.savedToast'));
     } catch (e) {
-      toast.error(errorMessage(e, t('common.updateFailed')));
+      const key = projectRefusalKey(errorCode(e));
+      toast.error(key ? t(key) : errorMessage(e, t('common.updateFailed')));
     } finally {
       editLoading = false;
       // on a refusal too: a 409 means it was archived elsewhere meanwhile
@@ -98,6 +119,13 @@
   seed={20260921}
 />
 
+{#if project.slug}
+  <!-- the slug is USER-AUTHORED (or the team's key): text interpolation only -->
+  <p class="mb-4 font-mono text-xs text-muted-foreground" data-testid="project-slug" in:appear>
+    {project.slug}
+  </p>
+{/if}
+
 {#if archived}
   <div class="notice mb-4 flex-wrap items-center justify-between gap-3 px-4 py-3" in:appear>
     <p class="min-w-0 text-sm">{t('projects.archivedNotice')}</p>
@@ -140,7 +168,7 @@
   onSubmit={() => void submitEdit()}
   loading={editLoading}
 >
-  <ProjectFields bind:name bind:description idPrefix="project-edit" />
+  <ProjectFields bind:name bind:description bind:slug {slugLocked} idPrefix="project-edit" />
 </FormDialog>
 
 <ConfirmDialog

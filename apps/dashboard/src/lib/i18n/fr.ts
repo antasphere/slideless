@@ -968,6 +968,12 @@ export const fr: Record<keyof typeof en, string> = {
   'projects.descriptionLabel': 'Description',
   'projects.descriptionPlaceholder': 'À quoi sert ce projet',
   'projects.descriptionHint': 'Facultatif. 2000 caractères au plus.',
+  'projects.slugLabel': 'Identifiant',
+  'projects.slugPlaceholder': 'lancement-automne',
+  'projects.slugHint':
+    'Lettres minuscules, chiffres et tirets. Le nom par lequel le projet est appelé dans les commandes.',
+  'projects.slugBoundHint':
+    'Ce projet est lié à son équipe sur le site du compte. Son identifiant suit celui de l’équipe.',
   'projects.notFoundTitle': 'Projet introuvable',
   'projects.notFoundBody': 'Ce projet n’existe pas, ou vous n’en êtes pas membre.',
   'projects.backToProjects': 'Retour aux projets',
@@ -988,6 +994,11 @@ export const fr: Record<keyof typeof en, string> = {
   'projects.unarchiveFailed': 'Échec du désarchivage du projet',
   'projects.refusedArchived':
     'Ce projet est archivé. Rien ne peut y changer tant qu’il n’est pas désarchivé.',
+  'projects.refusedSlugTaken': 'Un autre projet de cet espace de travail a déjà cet identifiant.',
+  'projects.refusedSlugRestricted':
+    'Dans cet espace de travail, seul un propriétaire ou un administrateur donne un identifiant à un projet.',
+  'projects.refusedManagedByHub':
+    'Ce projet est lié à son équipe sur le site du compte. Son équipe et son identifiant y sont gérés.',
   'projects.roleManager': 'Responsable',
   'projects.roleEditor': 'Éditeur',
   'projects.roleViewer': 'Lecteur',
@@ -1111,6 +1122,8 @@ export const fr: Record<keyof typeof en, string> = {
   'teams.hubManagedCta': 'Gérer sur Antasphere',
   'teams.manageTeam': 'Gérer l’équipe sur Antasphere',
   'projects.members.teamChip': 'Équipe',
+  'projects.members.projectTeamChip': 'Équipe du projet',
+  'projects.members.projectTeamManaged': 'Gérée sur le site du compte',
   'projects.members.teamPeople': '{n} personnes',
   'projects.members.teamPeopleOne': '1 personne',
   'projects.members.peopleGroup': 'Personnes',

@@ -139,7 +139,9 @@
     void loadReferences();
   });
 
-  const pushCommand = `slideless push --project ${projectId}`;
+  // The command names the project the way its people do: by its slug, the id
+  // only while it has none. Derived, for a slug given on this very page.
+  const pushCommand = $derived(`slideless push --project ${project.slug ?? projectId}`);
 
   // Add a deck: the reader's own, since linking widens who reads the deck.
   let showAddDialog = $state(false);

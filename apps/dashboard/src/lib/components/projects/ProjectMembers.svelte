@@ -6,7 +6,9 @@
      A member is a person or a team (PRDCT-2794): a team row takes the same
      role select and the same removal as a person's, and links to the team's
      page (here, or at Antasphere on a hub-origin workspace, whose teams the
-     account site owns). */
+     account site owns). The project's own team (`managed`, chassis 2.3.0) is
+     marked as such, and its role and its entry are not offered for change:
+     they come from the account site (`projectCan.changeMember`). */
   import { goto } from '$app/navigation';
   import { type ColumnDef } from '@tanstack/table-core';
   import { renderComponent, renderSnippet } from '$lib/components/ui/data-table/index.js';
@@ -174,7 +176,7 @@
   function rowActions(member: ProjectMember) {
     const actions: Array<{ label: string; onclick: () => void; variant?: 'default' | 'destructive' }> = [];
     const mine = member.kind === 'person' && member.userId === myUserId;
-    if (canManage) {
+    if (projectCan.changeMember(project, member)) {
       actions.push({ label: t('members.actionChangeRole'), onclick: () => openRoleDialog(member) });
       if (!mine) {
         actions.push({
@@ -249,6 +251,9 @@
   <span class="flex min-w-0 items-center gap-2">
     <Tag label={t('projects.members.teamChip')} tone="violet" icon={UsersRound} />
     <span class="truncate font-medium">{team.name}</span>
+    {#if team.managed}
+      <Tag label={t('projects.members.projectTeamChip')} title={t('projects.members.projectTeamManaged')} />
+    {/if}
   </span>
 {/snippet}
 
