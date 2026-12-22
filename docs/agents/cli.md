@@ -1114,7 +1114,8 @@ is the team's from then on: giving the first one its slug back is then refused, 
 refusal names the project that holds it. A project Exos made and marked is the
 exception: while its mark is there no second project is made, and `projects
 slugs-from-exos` offers it its slug again, which binds it again. Take the mark away
-(`projects update <project> --metadata '{}'`) to release it for good. See
+(`projects update <project> --metadata '{}'`, which empties the whole metadata: pass
+back the other keys it holds, without `exos`) to release it for good. See
 [Take a project back from its team](../concepts/projects.md#take-a-project-back-from-its-team).
 
 **`projects slugs-from-exos`** is for an owner or an admin, once: it gives each

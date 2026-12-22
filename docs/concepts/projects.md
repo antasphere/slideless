@@ -99,7 +99,9 @@ good, close it or rename it at the account site.
 A project Exos made carries Exos's mark, and the mark changes this: Slideless makes no second project
 beside a marked one, so a push to the slug is refused, and the command of the next section offers the
 project its slug again, which gives it back to the team. To release such a project for good, take its
-mark away: `slideless projects update <project id> --metadata '{}'`.
+mark away: `slideless projects update <project id> --metadata '{}'`. That empties the project's whole
+metadata: when `slideless projects get <project id> --json` shows other keys in it, pass those back
+without `exos`.
 
 ### Projects that existed before the slugs
 

@@ -17,6 +17,7 @@ import {
 } from '@slideless/contract/routes';
 import type { BodyCap, BootOverrides, BootResult, ToolDefinition } from '@antasphere/chassis-server';
 import type { Logger } from '@antasphere/chassis-server/logger';
+import type { ToolProjects } from '@antasphere/chassis-server/projects';
 import { makeClientIp, rateLimit } from '@antasphere/chassis-server/middleware';
 import { MAIL_COPY } from './email/brand.js';
 import { deckEnvExtension, type DeckEnvShape } from './env.js';
@@ -79,6 +80,11 @@ const err = (code: string, message: string) => ({ error: { code, message } });
 export interface DeckDomain {
   /** The instance's log, for what the chassis calls outside a request: the project binding's guard. */
   logger: Logger;
+  /**
+   * The chassis's own acts on projects (bind, release, a slug's id), as this tool's services get them.
+   * Read by the chassis suite on the booted tool; nothing of the deck domain calls it.
+   */
+  projects: ToolProjects;
   /** Share tokens (Phase 4) — shared with the public viewer. */
   sharing: ShareTokenService;
   /** The grouped `share_link.viewed` webhook (PRDCT-3483): the window step of a counted view, and the timer's flush. */
@@ -153,7 +159,19 @@ export const slidelessTool: ToolDefinition<DeckEnvShape, DeckDomain, DeckBucket,
       }
     },
 
-    services: ({ db, env, logger, storage, pepperRegistry, email, events, webhooks, timers, overrides }) => {
+    services: ({
+      db,
+      env,
+      logger,
+      storage,
+      pepperRegistry,
+      email,
+      events,
+      webhooks,
+      timers,
+      projects,
+      overrides
+    }) => {
       // Share-token secrets ride the SAME versioned pepper registry as API keys
       // (ADR 008): sha256(secret + pepper), fail-closed across rotations.
       // The grouped `share_link.viewed` webhook (PRDCT-3483): the first view of a
@@ -229,6 +247,7 @@ export const slidelessTool: ToolDefinition<DeckEnvShape, DeckDomain, DeckBucket,
 
       return {
         logger,
+        projects,
         sharing,
         viewWebhooks,
         forms,
