@@ -30,6 +30,7 @@ import { slidelessProjectTeams } from '../../src/presentations/project-teams.js'
 const ORG = '24240000-aaaa-4bbb-8ccc-000000000001';
 const ORG_OLD = '24240000-aaaa-4bbb-8ccc-000000000002';
 const ORG_STAMP = '24240000-aaaa-4bbb-8ccc-000000000003';
+const ORG_LIVE = '24240000-aaaa-4bbb-8ccc-000000000004';
 
 const teamId = (n: number) => `24240000-dddd-4eee-8fff-${String(n).padStart(12, '0')}`;
 const projectTeam = (n: number, key: string, name = key.toUpperCase()): FakeHubTeam => ({
@@ -846,6 +847,59 @@ describe('a project Exos stamped and that still waits for its slug', () => {
     });
     expect(res.status).toBe(201);
     expect(await readJson(res)).toMatchObject({ slug: 'fresh', hubTeamId: NEW.id });
+  });
+});
+
+describe('beside the Exos that is live today (0.1.52), which writes no slug', () => {
+  // Its calls to the letter (`slideless/client.ts`): the project made with its
+  // stamp alone, the hub's `project-<slug>` team put on it by hand, the rename
+  // by name. The hub runs the kinds and nobody has marked that team yet.
+  const LIVE: FakeHubTeam = {
+    id: teamId(50),
+    slug: 'project-live',
+    name: 'Live',
+    kind: 'team',
+    projectKey: null
+  };
+
+  it('its project is made, pushed to and read by its id as before, and takes its slug from the stamp later', async () => {
+    hub.setOrgTeams(ORG_LIVE, [LIVE]);
+    const exos = await signIn('exos-live', ORG_LIVE, 'owner');
+    const mia = await signIn('mia-live', ORG_LIVE, 'member', [LIVE]);
+    const ned = await signIn('ned-live', ORG_LIVE, 'member');
+
+    const created = await call(exos, 'POST', '/projects', {
+      name: 'Live',
+      metadata: { exos: { slug: 'live' } }
+    });
+    expect(created.status).toBe(201);
+    const { id, slug } = await readJson(created);
+    expect(slug).toBeNull();
+    const { teams } = await readJson(await call(exos, 'GET', '/teams?limit=100'));
+    const team = teams.find((t: { hubTeamId: string }) => t.hubTeamId === LIVE.id);
+    const added = await call(exos, 'POST', `/projects/${id}/members`, { teamId: team.id, role: 'editor' });
+    expect(added.status).toBe(201);
+
+    // Pushed to and read as today, by the id Exos keeps, and by nobody else.
+    const deck = await pushed(mia, 'beside the live one', [id]);
+    expect(deck.projects).toEqual([{ id, name: 'Live', slug: null, isBrand: false }]);
+    expect(await homes(mia, deck.id, 'beside the live one')).toEqual(OPEN);
+    expect(await homes(ned, deck.id, 'beside the live one')).toEqual(CLOSED);
+    const listed = await readJson(await call(exos, 'GET', `/presentations?project=${id}&limit=100`));
+    expect(listed.presentations.map((d: { id: string }) => d.id)).toEqual([deck.id]);
+    const renamed = await call(exos, 'PATCH', `/projects/${id}`, { name: 'Live again' });
+    expect(await readJson(renamed)).toMatchObject({ name: 'Live again', slug: null });
+
+    // Nothing binds and nothing is made by the slug meanwhile, not by a pass either.
+    await pass(mia);
+    expect((await call(mia, 'POST', '/projects/ensure', { slug: 'live' })).status).toBe(404);
+    expect((await push(mia, 'too early', ['live'])).status).toBe(404);
+    expect(await projectRow(id)).toEqual({ slug: null, hub_team_id: null });
+
+    // The write of `slugs-from-exos --apply`: the slug works at once, the team unmarked.
+    expect((await call(exos, 'PATCH', `/projects/${id}`, { slug: 'live' })).status).toBe(200);
+    expect((await pushed(mia, 'by its slug', ['live'])).projects.map((p) => p.id)).toEqual([id]);
+    expect(await projectRow(id)).toEqual({ slug: 'live', hub_team_id: null });
   });
 });
 
