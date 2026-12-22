@@ -227,11 +227,27 @@ or name>` (`<PREFIX>_ORG`) beside `--workspace` (both = usage error), nothing sa
   carries the editor branch beside `canWriteDeck`. Linking is the deck administrator's act with
   editor or more on the project (it widens reads); a non-reader of a project gets 404, never 403,
   a proven reader below the role 403 `insufficient_project_role`, an archived project 409
-  `project_archived` on every change but unarchive. Project membership is LOCAL on both editions
-  (never under `hub_managed`), a guest is never a project member (403 `guest_forbidden` on the
+  `project_archived` on every change but unarchive. The entries people add are LOCAL on both editions
+  (never under `hub_managed`); the one entry of a project's own team is the hub's (below). A guest is never a project member (403 `guest_forbidden` on the
   whole `/projects` subtree), and a grant dies with the workspace membership it rides on (the
   foreign key's cascade; the hub sweep deletes the grants itself since it only deactivates).
   Nothing in the chassis (`@antasphere/chassis-*`) names a deck, a brand or Slideless.
+- **A project of the hub reaches its decks through ONE managed entry, and a slug names it everywhere
+  (chassis 2.3.0, PRDCT-6938)**: `projectTeams` in `tool.ts` (`presentations/project-teams.ts`)
+  declares `editor` and `createOnDemand`; the chassis binds the project whose slug is a project
+  team's key and writes that team's entry. No deck rule knows about it: the three read homes and the
+  write rule see one more `project_teams` row, and the deck's own grants (owner, collaborators, share
+  links) are pinned unchanged before, during and after by `deck-project-teams.test.ts`. The guard
+  refuses to bind a project while ANOTHER live project of the workspace is stamped with that slug by
+  Exos (`metadata.exos.slug`) and has none yet, so an on-demand project never takes the name of the one
+  that holds the decks; `slideless projects slugs-from-exos` (dry run by default) ends that wait. It
+  is a command and never a migration: writing a slug grants a team access, and the stamp is metadata a
+  manager can write. Every deck route that takes a project takes its slug or its id
+  (`projectRefSchema`), resolved by `projectIdByRef` INSIDE the workspace, and **a slug nothing
+  carries answers the same bytes as a project the caller cannot read**: a refusal echoes the reference
+  as typed, never the id it resolved to. The API only resolves; what makes a project is
+  `POST /projects/ensure`, called by the CLI (`project-refs.ts`) and the MCP tools
+  (`settledProjects`, `linkOnDemand`), and on a link only after the deck's own refusals.
 - **The BLOB surface carries the same policy (SL-B1, ADR 013 amendment)**: the generic
   `/files` routes — list, `GET /files/{id}`, `GET|HEAD /files/{id}/content`, DELETE — apply
   `blobReadScope` (`presentations/service.ts`), the SQL form of `canReadDeck`: blobs you

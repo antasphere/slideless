@@ -129,8 +129,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'organization owner or admin acts as a manager on every project. A member is a person or a ' +
     'team, told apart by `kind`: a person entry is { kind: "person", userId, email, name, role, ' +
     'addedBy, createdAt }, a team entry { kind: "team", teamId, slug, name, membersCount, ' +
-    'hubTeamId, role, addedBy, createdAt }, and every member of a team holds the team’s role; a ' +
-    'person’s effective role is the highest of their own entry and their teams’. Returns { ' +
+    'hubTeamId, role, managed, addedBy, createdAt }, and every member of a team holds the team’s ' +
+    'role; a person’s effective role is the highest of their own entry and their teams’. A team ' +
+    'entry with `managed: true` is the project’s own team on the Antasphere account site: the ' +
+    'server keeps it and its role, and it is neither changed nor removed here. Returns { ' +
     'members, nextCursor }; pass a person’s `userId` to the tools that change or remove a member, ' +
     'a team’s `teamId` to slideless_set_project_team_role and slideless_remove_project_team.',
   slideless_add_project_member:
@@ -151,9 +153,11 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'organization managed by the Antasphere account site, the teams come from there and are ' +
     'read-only here. Creating a team or adding people to one is done by a person on the People ' +
     'page, or on the Antasphere account site for an organization it manages, never through these ' +
-    'tools. Returns { teams: [{ id, slug, name, membersCount, isMember, hubTeamId, createdAt, ' +
-    'updatedAt }], nextCursor } — `isMember` says whether YOU are in the team, and `hubTeamId` is ' +
-    'set when the team comes from the Antasphere account site. Pass a team `id` as `teamId` to ' +
+    'tools. Returns { teams: [{ id, slug, name, kind, projectKey, membersCount, isMember, ' +
+    'hubTeamId, createdAt, updatedAt }], nextCursor } — `isMember` says whether YOU are in the ' +
+    'team, and `hubTeamId` is set when the team comes from the Antasphere account site. `kind` is ' +
+    '"project" for the team of one project, whose slug is `projectKey`: the project of that slug ' +
+    'here is bound to it by the server, with nothing to add. Pass a team `id` as `teamId` to ' +
     'slideless_list_team_members or slideless_add_project_member. When nextCursor is non-null, ' +
     'call again with cursor set to it.',
   // The webhook tools (PRDCT-3482), the chassis's, between the team reads and the deck set.
