@@ -17,8 +17,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@antasphere/chassis-contract": "2.2.0",
-    "@antasphere/chassis-sdk": "2.2.0",
+    "@antasphere/chassis-contract": "2.3.0-rc.1",
+    "@antasphere/chassis-sdk": "2.3.0-rc.1",
     "@slideless/contract": "workspace:*"
   },
   "devDependencies": {
