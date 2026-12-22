@@ -3,7 +3,8 @@ import {
   cursorPageQuerySchema,
   isValidMediaType,
   opaqueJsonChecks,
-  plainText
+  plainText,
+  projectRefSchema
 } from '@antasphere/chassis-contract';
 
 /**
@@ -220,13 +221,22 @@ export type DocumentBinding = z.infer<typeof documentBindingSchema>;
 export const presentationProjectRefSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** The project's slug, null while it has none (chassis 2.3.0). */
+  slug: z.string().nullable(),
   isBrand: z.boolean()
 });
 export type PresentationProjectRef = z.infer<typeof presentationProjectRefSchema>;
 
 /** At most this many projects named on one create. */
 export const PRESENTATION_PROJECT_IDS_MAX = 20;
-export const presentationProjectIdsSchema = z.array(z.uuid()).max(PRESENTATION_PROJECT_IDS_MAX);
+/**
+ * The projects of a create, each named by its id or by its slug (chassis
+ * 2.3.0, the name a command line takes). The field keeps its name: an id is
+ * still what most callers send. Resolved inside the request's workspace; the
+ * API only resolves, it never creates a project a slug does not name
+ * (`POST /projects/ensure` is that act).
+ */
+export const presentationProjectIdsSchema = z.array(projectRefSchema).max(PRESENTATION_PROJECT_IDS_MAX);
 
 export const presentationSchema = z.object({
   id: z.string(),
@@ -307,10 +317,11 @@ export const presentationsListQuerySchema = cursorPageQuerySchema.extend({
    */
   default: z.enum(['true']).optional(),
   /**
-   * Keeps only the decks linked to this project, under every `type`. A
-   * project the caller cannot read answers 404, like the project itself.
+   * Keeps only the decks linked to this project (its id or its slug), under
+   * every `type`. A project the caller cannot read answers 404, like the
+   * project itself, and so does a slug no project carries.
    */
-  project: z.uuid().optional()
+  project: projectRefSchema.optional()
 });
 export type PresentationsListQuery = z.infer<typeof presentationsListQuerySchema>;
 
@@ -567,7 +578,8 @@ export type PresentationDuplicate = z.infer<typeof presentationDuplicateSchema>;
 
 // ── Projects (ADR 026) ───────────────────────────────────────────────────────
 
-export const deckProjectParamsSchema = z.object({ id: z.uuid(), projectId: z.uuid() });
+/** The deck by id, the project by its id or its slug. */
+export const deckProjectParamsSchema = z.object({ id: z.uuid(), projectId: projectRefSchema });
 
 /** `PUT /projects/{id}/brand`: the deck that becomes the project's brand. */
 export const projectBrandSetSchema = z.object({ presentationId: z.uuid() });

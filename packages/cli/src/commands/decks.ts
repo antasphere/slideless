@@ -4,6 +4,7 @@ import { CliUsageError, drainPages, fmtBytes, printJson, table, type CliIo } fro
 import { requireApiKey, resolveContext } from '../cli.js';
 import { provenanceOf } from '../references.js';
 import { provenanceLine } from './content.js';
+import { parseProjectRef } from '../project-refs.js';
 import { withProjectRefusal, projectsLine, projectsOf } from './projects.js';
 
 /** Deck management: list / get / versions / meta / delete. */
@@ -34,7 +35,7 @@ export function registerDeckCommands(program: Command, io: CliIo): void {
     .option('--cursor <cursor>', 'resume from a previous nextCursor')
     .option('--limit <n>', 'page size (1-100)', (v: string) => parseInt(v, 10))
     .option('--all', 'follow nextCursor until every page is fetched', false)
-    .option('--project <id>', 'only the decks in this project')
+    .option('--project <project>', 'only the decks in this project (its slug or its id)')
     .action(
       async (opts: { cursor?: string; limit?: number; all: boolean; project?: string }, cmd: Command) => {
         const ctx = resolveContext(cmd, io);
@@ -42,7 +43,7 @@ export function registerDeckCommands(program: Command, io: CliIo): void {
         const params: PresentationListParams = {};
         if (opts.cursor) params.cursor = opts.cursor;
         if (opts.limit !== undefined) params.limit = opts.limit;
-        if (opts.project !== undefined) params.project = opts.project;
+        if (opts.project !== undefined) params.project = parseProjectRef(opts.project);
         const listed = (p: PresentationListParams) =>
           withProjectRefusal(opts.project, () => ctx.client.presentations(p));
         const first = await listed(params);

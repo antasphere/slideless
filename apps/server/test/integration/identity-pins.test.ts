@@ -129,8 +129,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'organization owner or admin acts as a manager on every project. A member is a person or a ' +
     'team, told apart by `kind`: a person entry is { kind: "person", userId, email, name, role, ' +
     'addedBy, createdAt }, a team entry { kind: "team", teamId, slug, name, membersCount, ' +
-    'hubTeamId, role, addedBy, createdAt }, and every member of a team holds the team’s role; a ' +
-    'person’s effective role is the highest of their own entry and their teams’. Returns { ' +
+    'hubTeamId, role, managed, addedBy, createdAt }, and every member of a team holds the team’s ' +
+    'role; a person’s effective role is the highest of their own entry and their teams’. A team ' +
+    'entry with `managed: true` is the project’s own team on the Antasphere account site: the ' +
+    'server keeps it and its role, and it is neither changed nor removed here. Returns { ' +
     'members, nextCursor }; pass a person’s `userId` to the tools that change or remove a member, ' +
     'a team’s `teamId` to slideless_set_project_team_role and slideless_remove_project_team.',
   slideless_add_project_member:
@@ -151,11 +153,13 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'organization managed by the Antasphere account site, the teams come from there and are ' +
     'read-only here. Creating a team or adding people to one is done by a person on the People ' +
     'page, or on the Antasphere account site for an organization it manages, never through these ' +
-    'tools. Returns { teams: [{ id, slug, name, membersCount, isMember, hubTeamId, createdAt, ' +
-    'updatedAt }], nextCursor } — `isMember` says whether YOU are in the team, and `hubTeamId` is ' +
-    'set when the team comes from the Antasphere account site. Pass a team `id` as `teamId` to ' +
-    'slideless_list_team_members or slideless_add_project_member. When nextCursor is non-null, ' +
-    'call again with cursor set to it.',
+    'tools. Returns { teams: [{ id, slug, name, kind, projectKey, membersCount, isMember, ' +
+    'hubTeamId, createdAt, updatedAt }], nextCursor } — `isMember` says whether YOU are in the ' +
+    'team, and `hubTeamId` is set when the team comes from the Antasphere account site. `kind` is ' +
+    '"project" for the team of one project, whose slug is `projectKey`; a project here that is ' +
+    'bound to such a team carries the team’s `hubTeamId` as its own `hubTeamId`. Pass a team `id` ' +
+    'as `teamId` to slideless_list_team_members or slideless_add_project_member. When nextCursor ' +
+    'is non-null, call again with cursor set to it.',
   // The webhook tools (PRDCT-3482), the chassis's, between the team reads and the deck set.
   slideless_webhook_events:
     'The event catalog of this instance: every event type it delivers to webhooks. A webhook is a URL an organization registers to be told, by a signed HTTP POST, when something happens (for example `thing.created`). Returns { subjects: [{ key, field, description }], events: [{ type, description, subjects, schema }] } — `subjects` are what an event is about (the key a filter uses, and the field of the envelope’s `subjects` its value is written under: one id or a list of ids), `schema` is the JSON Schema of the event’s `data`. Each entry of `events` is an exact event type (`thing.created`), a family (`thing.*`) or everything (`*`). Read this before slideless_create_webhook. Every member may read it.',
@@ -176,14 +180,14 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'linked to one project (a project you cannot read answers not found). ORDINARY decks ' +
     'only: references (brands, templates) are listed by slideless_list_references. Returns ' +
     '{ presentations: [...], nextCursor }, each deck carrying projects: [{ id, name, ' +
-    'isBrand }] (only the projects you can read); when nextCursor is non-null, call again ' +
+    'slug, isBrand }] (only the projects you can read); when nextCursor is non-null, call again ' +
     'with cursor set to it.',
   slideless_get_presentation:
     'One presentation by id: title, kind, metadata (the owner-defined JSON object), ' +
     'currentVersion, entryPath, hasAgentDoc (whether the bundle ships an AGENT.md briefing — ' +
     'read it with slideless_get_agent_doc), hasDownloads (whether the current version ' +
     'carries attachments under downloads/ — list them with slideless_get_version), projects ' +
-    '([{ id, name, isBrand }] — only the ones you can read), owner, timestamps. Answers ' +
+    '([{ id, name, slug, isBrand }] — only the ones you can read), owner, timestamps. Answers ' +
     'not_found for decks this credential cannot read.',
   slideless_list_versions:
     "A deck's immutable version history, newest first (metadata only — file lists come from " +

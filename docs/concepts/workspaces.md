@@ -29,7 +29,8 @@ A workspace can be split into projects ([Projects](projects.md)): a name, a desc
 taken from the workspace's own roster, and the decks linked to the project. A project is the way to
 give a few colleagues one client's decks without opening the rest. Any member creates one and becomes
 its manager; the workspace's admins and owners act as managers on every project. On cloud the
-workspace roster is managed at Antasphere, but its projects stay in Slideless.
+workspace roster is managed at Antasphere, and a project of your organization opens to its own team
+by itself ([Projects](projects.md#a-project-of-your-organization-reaches-its-people-by-itself)).
 
 ## A workspace holds teams
 
@@ -38,8 +39,8 @@ A team is a named group of the workspace's people, which a project can take as a
 owner or an admin creates, renames and deletes them and seats people, from the People page or from
 the CLI (`slideless teams`, [CLI reference](../agents/cli.md#teams)). Deleting a team leaves its
 people in the workspace. On Slideless Cloud the teams of an organization are the ones defined at
-`account.antasphere.com`: they are read here, marked as Antasphere's, and managed there; putting
-one on a project is still done in Slideless.
+`account.antasphere.com`: they are read here, marked as Antasphere's, and managed there. A project's
+own team is on its project by itself; putting any other team on a project is done in Slideless.
 
 ## Creating another workspace
 

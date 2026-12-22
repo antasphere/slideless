@@ -15,7 +15,16 @@ import { requireApiKey, type CliContext } from '../cli.js';
 import { folderSiteOf, resolveFolderContext } from '../folder-site.js';
 import { LINK_FILENAME, linkedDeckId } from '../manifest.js';
 import { listReferences } from './content.js';
+import { registerProjectSlugCommands } from './project-slugs.js';
 import { isDeckId, resolveReference } from '../references.js';
+import {
+  isOlderInstance,
+  isSlugRef,
+  linkByRef,
+  noSuchSlug,
+  parseProjectRef,
+  refuseOlderInstance
+} from '../project-refs.js';
 
 /**
  * The DECK's side of the projects (ADR 026). The chassis owns the concept
@@ -27,7 +36,8 @@ import { isDeckId, resolveReference } from '../references.js';
  *   projects unlink <project> [deck]   take it back out
  *   projects brand <project> [ref]     read, set or --clear the project's brand
  *
- * The deck argument is optional wherever the CLI already has a convention
+ * `<project>` is the project's slug or its id (`../project-refs.ts`). The deck
+ * argument is optional wherever the CLI already has a convention
  * for it: `.slideless.json` in the named folder, or in the current one, names
  * the deck (the same file `push`, `open` and `pull` read).
  *
@@ -166,15 +176,27 @@ export function explainDeckProjectRefusal(e: PlatformApiError, verb: DeckProject
  * listing". Without the flag the call runs as it always has.
  */
 export function withProjectRefusal<T>(project: string | undefined, run: () => Promise<T>): Promise<T> {
-  return project === undefined ? run() : explainedDeckProject('list', run);
+  return project === undefined ? run() : explainedDeckProject('list', run, project);
 }
 
-/** Run a deck-side project call, turning the known refusals into sentences. */
-export async function explainedDeckProject<T>(verb: DeckProjectVerb, run: () => Promise<T>): Promise<T> {
+/**
+ * Run a deck-side project call, turning the known refusals into sentences.
+ * `ref` is the project as typed: a slug's 404 names it, and an instance older
+ * than the slugs is told apart from a project that is not there.
+ */
+export async function explainedDeckProject<T>(
+  verb: DeckProjectVerb,
+  run: () => Promise<T>,
+  ref?: string
+): Promise<T> {
   try {
     return await run();
   } catch (e) {
     if (e instanceof PlatformApiError) {
+      if (ref !== undefined && isSlugRef(ref)) {
+        if (isOlderInstance(e, ref)) refuseOlderInstance(e, ref);
+        if (e.code === 'project_not_found') throw new CliApiRefusal(noSuchSlug(ref), e.status);
+      }
       const line = explainDeckProjectRefusal(e, verb);
       if (line) throw new CliApiRefusal(line, e.status);
     }
@@ -208,11 +230,14 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
         `No deck: the ${LINK_FILENAME} of the current folder`
     )
     .action(async (project: string, deck: string | undefined, _opts, cmd: Command) => {
+      parseProjectRef(project);
       const ctx = await deckVerbContext(cmd, io, deck);
       await requireApiKey(ctx);
       const deckId = await resolveDeck(ctx, deck);
-      const updated = await explainedDeckProject('link', () =>
-        ctx.client.linkPresentationProject(deckId, project)
+      const { presentation: updated } = await explainedDeckProject(
+        'link',
+        () => linkByRef(ctx, deckId, project),
+        project
       );
       if (ctx.json) return printJson(io, updated);
       const now = projectsOf(updated);
@@ -229,11 +254,14 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
         `No deck: the ${LINK_FILENAME} of the current folder`
     )
     .action(async (project: string, deck: string | undefined, _opts, cmd: Command) => {
+      parseProjectRef(project);
       const ctx = await deckVerbContext(cmd, io, deck);
       await requireApiKey(ctx);
       const deckId = await resolveDeck(ctx, deck);
-      const updated = await explainedDeckProject('unlink', () =>
-        ctx.client.unlinkPresentationProject(deckId, project)
+      const updated = await explainedDeckProject(
+        'unlink',
+        () => ctx.client.unlinkPresentationProject(deckId, project),
+        project
       );
       if (ctx.json) return printJson(io, updated);
       const left = projectsOf(updated);
@@ -252,6 +280,7 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
     )
     .option('--clear', "clear the project's brand; the deck and its link stay", false)
     .action(async (project: string, ref: string | undefined, opts: { clear: boolean }, cmd: Command) => {
+      parseProjectRef(project);
       if (ref !== undefined && opts.clear) {
         throw new CliUsageError('Name the brand to set, or pass --clear, not both.');
       }
@@ -263,14 +292,18 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
       await requireApiKey(ctx);
 
       if (opts.clear) {
-        const cleared = await explainedDeckProject('brand', () => ctx.client.clearProjectBrand(project));
+        const cleared = await explainedDeckProject(
+          'brand',
+          () => ctx.client.clearProjectBrand(project),
+          project
+        );
         if (ctx.json) return printJson(io, cleared);
         io.out.write('This project has no brand now; the deck and its link stay.\n');
         return;
       }
 
       if (ref === undefined) {
-        const current = await explainedDeckProject('brand', () => ctx.client.projectBrand(project));
+        const current = await explainedDeckProject('brand', () => ctx.client.projectBrand(project), project);
         if (ctx.json) return printJson(io, current);
         if (!current.brand) {
           io.out.write(
@@ -291,7 +324,11 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
         ? await linkedDeckId(ctx, resolve(ref), 'Name the brand by id or title instead.')
         : null;
       const deckId = linked ?? resolveReference(await listReferences(ctx, 'brand'), ref, 'brand').id;
-      const set = await explainedDeckProject('brand', () => ctx.client.setProjectBrand(project, deckId));
+      const set = await explainedDeckProject(
+        'brand',
+        () => ctx.client.setProjectBrand(project, deckId),
+        project
+      );
       if (ctx.json) return printJson(io, set);
       io.out.write(
         set.brand
@@ -299,6 +336,9 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
           : "The project's brand is now unset.\n"
       );
     });
+
+  // ── projects slugs-from-exos ──────────────────────────────────────────────
+  registerProjectSlugCommands(projects, io);
 }
 
 /** The brand deck, as the human sees it. */

@@ -126,6 +126,14 @@ describe('requiredScopeFor — the chassis’s project routes, opened by the cha
     expect(requiredScopeFor(`${PROJECT}/brand`, 'PUT')).toBe('presentations:write');
     expect(requiredScopeFor(`${PROJECT}/brand`, 'DELETE')).toBe('presentations:write');
     expect(requiredScopeFor(`${PROJECT}/brand`, 'POST')).toBeNull();
+    // The project by its slug (PRDCT-6938): the same shape, the same scopes, nothing wider.
+    expect(requiredScopeFor('/api/v1/projects/acme/brand', 'GET')).toBe('presentations:read');
+    expect(requiredScopeFor('/api/v1/projects/acme/brand', 'PUT')).toBe('presentations:write');
+    expect(requiredScopeFor('/api/v1/projects/acme/brand', 'DELETE')).toBe('presentations:write');
+    expect(requiredScopeFor('/api/v1/projects/acme/brand', 'POST')).toBeNull();
+    expect(requiredScopeFor('/api/v1/projects/a/b/brand', 'GET')).toBeNull();
+    expect(requiredScopeFor('/api/v1/projects/a%2Fb/brand', 'GET')).toBeNull();
+    expect(requiredScopeFor(`/api/v1/projects/${'a'.repeat(61)}/brand`, 'GET')).toBeNull();
   });
 
   it('an unknown shape under /projects stays fail-closed', () => {

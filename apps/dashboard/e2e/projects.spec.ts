@@ -305,6 +305,20 @@ test.describe('Projects — the shell section, four people and two widths', () =
       await expect(owner.getByRole('heading', { name: PROJECT_NAME, level: 1 })).toBeVisible();
     });
 
+    await test.step('Edit gives the project its slug, and the page and the push command name it', async () => {
+      // the command the page offers calls the project by its id until it has a slug (PRDCT-6938)
+      const decks = owner.getByTestId('project-decks');
+      await expect(decks).toContainText(`slideless push --project ${projectId}`, { timeout: 15_000 });
+      await owner.getByRole('button', { name: 'Edit', exact: true }).click();
+      const dialog = owner.getByRole('dialog').filter({ hasText: 'Edit project' });
+      await dialog.getByLabel('Slug', { exact: true }).fill('e2e-autumn-launch');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(dialog).toHaveCount(0, { timeout: 15_000 });
+      await expect(owner.getByTestId('project-slug')).toHaveText('e2e-autumn-launch');
+      await expect(decks).toContainText('slideless push --project e2e-autumn-launch');
+      expect(await readProject(owner, 'e2e-autumn-launch')).toEqual({ status: 200, myRole: 'manager' });
+    });
+
     await test.step("the viewer's role is changed to editor, from their row's menu", async () => {
       await rowMenu(owner, VIEWER.email).getByRole('button', { name: 'Open menu' }).click();
       await owner.getByRole('menuitem', { name: 'Change role', exact: true }).click();

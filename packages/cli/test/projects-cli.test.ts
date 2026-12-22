@@ -580,8 +580,8 @@ describe('push --project', () => {
     expect(h.err()).toContain(`--project ${PROJECT_2}: No such project`);
     // The read's own sentence: the role and the archive are the commit's to refuse.
     expect(h.err()).not.toContain('or you are not an editor of it');
-    // Nothing uploaded, nothing committed: the two reads are the whole conversation.
-    expect(h.calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+    // Nothing uploaded, nothing committed: the cap and the two reads are the whole conversation.
+    expect(h.calls.map((c) => c.method)).toEqual(['GET', 'GET', 'GET']);
   });
 
   it('a key without the read scope skips the pre-flight and lets the commit answer', async () => {
@@ -703,10 +703,11 @@ describe('push --project', () => {
     );
     expect(await run(argv('push', dir, '--project', PROJECT, '--json'), h.io)).toBe(0);
     const parsed = JSON.parse(h.out()) as {
-      projectLinks: Array<{ projectId: string; linked: boolean; error?: string }>;
+      projectLinks: Array<{ project: string; projectId: string; linked: boolean; error?: string }>;
     };
     expect(parsed.projectLinks).toEqual([
       {
+        project: PROJECT,
         projectId: PROJECT,
         linked: false,
         error: 'You need the editor role on this project to put a deck in it.'

@@ -229,13 +229,18 @@ describe('slideless CLI against a live instance', () => {
     );
     expect(pushed.code).toBe(0);
     const parsed = JSON.parse(pushed.out) as {
-      presentation: { id: string; projects: Array<{ id: string; name: string; isBrand: boolean }> };
-      projectLinks: Array<{ projectId: string; linked: boolean }>;
+      presentation: {
+        id: string;
+        projects: Array<{ id: string; name: string; slug: string | null; isBrand: boolean }>;
+      };
+      projectLinks: Array<{ project: string; projectId: string; linked: boolean }>;
     };
     const linkedId = parsed.presentation.id;
     // The commit carried it: the deck comes back already in the project.
-    expect(parsed.presentation.projects).toEqual([{ id: project, name: 'CLI Atlas', isBrand: false }]);
-    expect(parsed.projectLinks).toEqual([{ projectId: project, linked: true }]);
+    expect(parsed.presentation.projects).toEqual([
+      { id: project, name: 'CLI Atlas', slug: null, isBrand: false }
+    ]);
+    expect(parsed.projectLinks).toEqual([{ project, projectId: project, linked: true }]);
 
     // The viewer now reads the deck, and ONLY through the project.
     const seen = await cli(['get', linkedId], memberKey);
@@ -260,11 +265,59 @@ describe('slideless CLI against a live instance', () => {
     expect(refused.code).toBe(1);
     expect(refused.err).toContain('No such deck, or it is not yours to read.');
 
+    // Given a slug, the project is called by it (PRDCT-6938): the same
+    // listing for its viewer, and a new deck pushed straight into it.
+    expect((await cli(['projects', 'update', project, '--slug', 'cli-atlas'], writeKey)).code).toBe(0);
+    const bySlug = await cli(['list', '--project', 'cli-atlas', '--json'], memberKey);
+    expect(
+      (JSON.parse(bySlug.out) as { presentations: Array<{ id: string }> }).presentations.map((p) => p.id)
+    ).toEqual([linkedId]);
+    const slugDir = await mkdtemp(join(tmpdir(), 'cli-project-'));
+    await writeFile(join(slugDir, 'index.html'), '<!doctype html><html><body>by slug</body></html>');
+    const slugPush = await cli(
+      ['push', slugDir, '--title', 'By its slug', '--project', 'cli-atlas', '--json'],
+      writeKey
+    );
+    expect(slugPush.code).toBe(0);
+    expect((JSON.parse(slugPush.out) as typeof parsed).projectLinks).toEqual([
+      { project: 'cli-atlas', projectId: project, linked: true }
+    ]);
+
     // The owner takes the deck back out, and the viewer loses it again.
-    const unlinkedNow = await cli(['projects', 'unlink', project, linkedId], writeKey);
+    const unlinkedNow = await cli(['projects', 'unlink', 'cli-atlas', linkedId], writeKey);
     expect(unlinkedNow.code).toBe(0);
     expect(unlinkedNow.out).toContain('is in no project');
     const gone = await cli(['get', linkedId], memberKey);
     expect(gone.code).toBe(1);
+  });
+
+  // With a real key against the real allowlist: every read the plan needs is
+  // one a key may make (PRDCT-6938).
+  it('slugs-from-exos plans, names who is outside, and writes, with the key a sign-in leaves', async () => {
+    const make = async (name: string, slug: string) => {
+      const metadata = JSON.stringify({ exos: { slug } });
+      const made = await cli(['projects', 'create', name, '--metadata', metadata, '--json'], writeKey);
+      return (JSON.parse(made.out) as { id: string }).id;
+    };
+    const own = await make('Stamped', 'cli-stamped');
+    const shared = await make('Shared', 'cli-shared');
+    const seat = ['projects', 'members', 'add', shared, MEMBER.email, '--role', 'viewer'];
+    expect((await cli(seat, writeKey)).code).toBe(0);
+    expect((await cli(['teams', 'create', 'CLI crew'], writeKey)).code).toBe(0);
+
+    const statuses = async (...flags: string[]) => {
+      const ran = await cli(['projects', 'slugs-from-exos', ...flags, '--json'], writeKey);
+      expect(ran.err).toBe('');
+      const { projects } = JSON.parse(ran.out) as {
+        projects: Array<{ projectId: string; status: string; written: boolean }>;
+      };
+      return Object.fromEntries(projects.map((p) => [p.projectId, [p.status, p.written]]));
+    };
+    expect(await statuses()).toEqual({ [own]: ['set', false], [shared]: ['outsiders', false] });
+    expect(await statuses('--apply')).toEqual({ [own]: ['set', true], [shared]: ['outsiders', false] });
+    expect(await statuses()).toEqual({ [own]: ['already', false], [shared]: ['outsiders', false] });
+    const refused = await cli(['projects', 'slugs-from-exos'], memberKey);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('Only an owner or an admin');
   });
 });

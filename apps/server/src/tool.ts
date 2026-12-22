@@ -16,6 +16,8 @@ import {
   workspaceExportRoute
 } from '@slideless/contract/routes';
 import type { BodyCap, BootOverrides, BootResult, ToolDefinition } from '@antasphere/chassis-server';
+import type { Logger } from '@antasphere/chassis-server/logger';
+import type { ToolProjects } from '@antasphere/chassis-server/projects';
 import { makeClientIp, rateLimit } from '@antasphere/chassis-server/middleware';
 import { MAIL_COPY } from './email/brand.js';
 import { deckEnvExtension, type DeckEnvShape } from './env.js';
@@ -34,6 +36,7 @@ import { registerDocumentRoutes } from './api/documents.js';
 import { DocumentService } from './documents/service.js';
 import { validationBudget } from './documents/validate-budget.js';
 import { registerCollaboratorRoutes } from './api/collaborators.js';
+import { slidelessProjectTeams } from './presentations/project-teams.js';
 import { blobReadScope, PresentationService } from './presentations/service.js';
 import { formOwnerActor } from './presentations/form-owner-actor.js';
 import { linksOfDeck } from './presentations/links-of-deck.js';
@@ -75,6 +78,13 @@ const err = (code: string, message: string) => ({ error: { code, message } });
 
 /** The deck domain's services: what `services` builds and `BootResult.tool` exposes. */
 export interface DeckDomain {
+  /** The instance's log, for what the chassis calls outside a request: the project binding's guard. */
+  logger: Logger;
+  /**
+   * The chassis's own acts on projects (bind, release, a slug's id), as this tool's services get them.
+   * Read by the chassis suite on the booted tool; nothing of the deck domain calls it.
+   */
+  projects: ToolProjects;
   /** Share tokens (Phase 4) — shared with the public viewer. */
   sharing: ShareTokenService;
   /** The grouped `share_link.viewed` webhook (PRDCT-3483): the window step of a counted view, and the timer's flush. */
@@ -149,7 +159,19 @@ export const slidelessTool: ToolDefinition<DeckEnvShape, DeckDomain, DeckBucket,
       }
     },
 
-    services: ({ db, env, logger, storage, pepperRegistry, email, events, webhooks, timers, overrides }) => {
+    services: ({
+      db,
+      env,
+      logger,
+      storage,
+      pepperRegistry,
+      email,
+      events,
+      webhooks,
+      timers,
+      projects,
+      overrides
+    }) => {
       // Share-token secrets ride the SAME versioned pepper registry as API keys
       // (ADR 008): sha256(secret + pepper), fail-closed across rotations.
       // The grouped `share_link.viewed` webhook (PRDCT-3483): the first view of a
@@ -224,6 +246,8 @@ export const slidelessTool: ToolDefinition<DeckEnvShape, DeckDomain, DeckBucket,
       });
 
       return {
+        logger,
+        projects,
         sharing,
         viewWebhooks,
         forms,
@@ -513,6 +537,10 @@ export const slidelessTool: ToolDefinition<DeckEnvShape, DeckDomain, DeckBucket,
     },
 
     mcp: slidelessMcp,
+
+    // A project's own team at the hub holds editor on it here, and a push may
+    // create the project of a slug on demand (chassis 2.3.0, PRDCT-6938).
+    projectTeams: slidelessProjectTeams,
 
     // The billing rail (slot 22, PRDCT-2626): what Slideless prices, its
     // limits and its features per tier, beside the routes that declare them

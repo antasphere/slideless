@@ -90,9 +90,9 @@ export interface PresentationListParams extends ListParams {
    */
   default?: boolean;
   /**
-   * Keeps only the decks linked to this project (ADR 026), under every
-   * `type`. A project the caller cannot read answers 404, like the project
-   * itself.
+   * Keeps only the decks linked to this project, named by its slug or its id
+   * (ADR 026), under every `type`. A project the caller cannot read answers
+   * 404, like the project itself.
    */
   project?: string;
 }
@@ -101,7 +101,7 @@ export interface PresentationListParams extends ListParams {
 export interface ReferenceListParams extends ListParams {
   /** `brand`, `template`, or `reference` for every type (the default). */
   type?: PresentationsListType;
-  /** Keeps only the references linked to this project (ADR 026). */
+  /** Keeps only the references linked to this project, by its slug or its id (ADR 026). */
   project?: string;
 }
 
@@ -234,7 +234,9 @@ export class PlatformClient extends ChassisClient<Scope> {
 
   /**
    * Link a deck to a project: the project's members read it from then on.
-   * The deck administrator's act, with editor or more on the project.
+   * The deck administrator's act, with editor or more on the project. The
+   * project is named by its slug or its id, here and in every method below; a
+   * slug nobody has made yet is `ensureProject`'s to make, never this one's.
    */
   linkPresentationProject(id: string, projectId: string): Promise<Presentation> {
     return this.request(

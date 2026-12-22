@@ -66,7 +66,7 @@ a profile holding its own key keeps what `profiles add`, `profiles --check` or
 
 Whether a command prints it depends on where the command comes from. The
 commands Slideless adds print it: `list`, `get`, `push`, `pull`, `share`, …,
-and `projects link|unlink|brand` (`open` and `dev` excepted, since they never
+and `projects link|unlink|brand|slugs-from-exos` (`open` and `dev` excepted, since they never
 reach the instance). The commands every Antasphere tool CLI shares from the
 chassis do not print it yet (PRDCT-5254): `login`, `logout`, `whoami`,
 `verify`, `use`, `profiles`, `workspaces`, `teams`, `projects list` and the
@@ -692,7 +692,7 @@ re-uploaded.
   `--interactive`, `--id`, `--new`, `--open` / `--no-open`, `--brand` /
   `--template` (the references this deck was made from, recorded on it:
   "References: brand, template" below), and `--project` (repeatable — the
-  projects the deck goes in: "Projects" below).
+  projects the deck goes in, each by its slug or its id: "Projects" below).
 
 **open** opens the page of the deck a folder is linked to: it reads
 `.slideless.json` (deck id + instance) and composes the same URL a push
@@ -950,7 +950,7 @@ templates](../concepts/data-bound-templates.md) is the model.
 
 ```bash
 slideless document create --from "Lane report" --data lane.json   # a document from a template
-slideless document create --from "Lane report" --data lane.json --title "Lane 12" --project <id>
+slideless document create --from "Lane report" --data lane.json --title "Lane 12" --project atlas
 slideless document data get <id>                         # the current data, answers included
 slideless document data push <id> --file lane.json       # replace the data
 slideless document data push <id> --merge patch.json     # change some keys only
@@ -967,8 +967,8 @@ slideless document check --from "Lane report" --data lane.json   # validate a fi
 **create** makes the document from the template `--from` names, with the data
 in the `--data` file, which holds a JSON object. `--from` takes the same forms as
 every `<ref>`: an id, an exact title, or the start of a title. `--title` names
-the document (default: the template's title), and `--project <id>`, repeatable,
-links it to projects as it is made. The command prints `Document <id> created
+the document (default: the template's title), and `--project <project>`,
+repeatable, links it to projects (slug or id) as it is made. The command prints `Document <id> created
 from "Lane report" at template version 3`, the title and a `url:` line, the
 document's page on the instance.
 
@@ -1044,12 +1044,20 @@ slideless projects list                          # the projects you belong to
 slideless projects list --archived all           # …the archived ones too (false | true | all)
 slideless projects get <project>                 # one project, with your own role on it
 slideless projects create "Atlas" --description "The launch work"
+slideless projects create "Atlas" --slug atlas   # …with the slug commands call it by
+slideless projects ensure atlas                  # the project of a slug, made from its project team when it is missing
 slideless projects create "Atlas" --metadata '{"client":"acme"}'
 slideless projects update <project> --name "Atlas 2026" --description "…"
 slideless projects update <project> --clear-description
+slideless projects update <project> --slug atlas-2026   # give it a slug, or change it
+slideless projects update <project> --clear-slug        # …or take it away
+slideless projects slugs-from-exos               # what giving Exos's projects their slug would change; writes nothing
+slideless projects slugs-from-exos --apply       # …and write it (owner or admin)
 slideless projects update <project> --metadata '{"client":"acme"}'
 slideless projects archive <project>             # read-only, out of the default list. Never deleted
 slideless projects unarchive <project>           # …and writable again
+slideless projects release <project>             # says which team would lose its way in; changes nothing
+slideless projects release <project> --yes       # release a project from its team (workspace owner or admin)
 slideless projects members list <project>
 slideless projects members add <project> ada@acme.co --role editor
 slideless projects members add <project> <userId> --role manager
@@ -1069,13 +1077,68 @@ slideless brand list --project <project>         # …the same filter on the ref
 slideless push ./deck --project <project>        # push and put the deck in the project
 ```
 
+**`<project>` is the project's slug or its id**, in every command and every flag
+that takes one: `--project atlas` and `--project 8c1d…` say the same thing. The
+slug is what [Projects](../concepts/projects.md#the-slug-the-name-commands-use)
+describes; `slideless projects list` prints both, `-` where a project has no slug
+yet. A project's display name is neither, and is refused before any call: `"Atlas
+2026" is neither a project's slug nor its id.` An instance older than the slugs
+answers `This instance does not name projects by slug yet`: name the project by
+its id there.
+
 **The projects themselves** page like every other listing (`--cursor`,
 `--limit`, `--all`) and take `--json`. `list` shows the live projects;
 `--archived true` shows the archived ones and `--archived all` both.
-`create` makes you the project's first manager and takes `--description` and
-`--metadata` (a JSON object of your own, opaque to the server); `update` takes
-`--name`, `--description` or `--clear-description`, and `--metadata`, which
-replaces the whole object. `archive` takes a project out of the default listing
+`create` makes you the project's first manager and takes `--slug`,
+`--description` and `--metadata` (a JSON object of your own, opaque to the
+server); `update` takes `--name`, `--slug` or `--clear-slug`, `--description` or
+`--clear-description`, and `--metadata`, which replaces the whole object. In a
+workspace an Antasphere account site manages, only an owner or an admin writes a
+slug by hand, and the slug of a project that belongs to its project team follows
+that team.
+
+**`projects ensure <slug>`** answers the project of a slug. When there is none and
+the organization has a project team of that slug, it makes the project, for
+someone who sits in that team or runs the workspace. `push`, `document create` and
+`projects link` run it on their own when they are given a slug, so you rarely need
+it. When there is nothing for you it says so in one sentence that does not tell
+the reasons apart.
+
+**`projects release <project>`** takes one project back from its team on the
+Antasphere account site, for an owner or an admin of the workspace. Without `--yes` it
+changes nothing: it names the team, how many people it has and the role it holds.
+With `--yes` the team's entry goes and the project's slug is cleared, so nothing binds
+it again; the project, its decks and everyone on it in their own name stay. The next
+push to that slug by somebody of the team makes a **new, empty** project, and that one
+is the team's from then on: giving the first one its slug back is then refused, and the
+refusal names the project that holds it. A project Exos made and marked is the
+exception: while its mark is there no second project is made, and `projects
+slugs-from-exos` offers it its slug again, which binds it again. Take the mark away
+(`projects update <project> --metadata '{}'`, which empties the whole metadata: pass
+back the other keys it holds, without `exos`) to release it for good. See
+[Take a project back from its team](../concepts/projects.md#take-a-project-back-from-its-team).
+
+**`projects slugs-from-exos`** is for an owner or an admin, once: it gives each
+project Exos created here the slug Exos already wrote on it
+(`metadata.exos.slug`), so that the project answers to it and opens to its project
+team. Without `--apply` it only reads, and prints for each project what would
+change and which team would become editor of it (and the role it holds there today,
+when somebody gave it another one). It leaves alone, and names, a
+project with another slug, a slug two projects claim or another project holds, a
+value that is no slug, and an archived project. It also leaves alone a project that
+somebody outside its project team is on, unless they are an owner or an admin (you, and
+those a team of the workspace lists): they
+would read what the team puts there, so the line names them and prints the `projects
+update` command to run once you know they belong. If the project is not the team's,
+archive it: the team's next push then makes its own. For a project that would be given
+its slug, the line names who is on it in their own name, the team's people included:
+the team's list here is refreshed for a person when they come back, so somebody taken
+off the team at the account site can still be on it. `--json` is `{ workspace, applied,
+projects, unstamped }`, one row per stamped project with its `status` (`set`,
+`already`, `other_slug`, `collision`, `malformed`, `archived`,
+`outsiders`), its `team` and `teamRole`, its `conflictsWith`, its `people` (who is on it
+in their own name) and its `outsiders`, each with an `email`, and after `--apply` its `written` and `error`. A slug the
+instance refuses does not stop the others; the command then exits 1. `archive` takes a project out of the default listing
 and makes it read-only; nothing is ever deleted, and `unarchive` brings it back.
 
 **Members** come from the workspace's own roster, named by email (anything with
@@ -1111,22 +1174,30 @@ first (slideless projects link <project> <deck>).` and `That deck is not a brand
 reference: its AGENT.md frontmatter names no type: brand. Push it as a brand
 first (slideless brand push).` Only a project manager changes it.
 
-**`--project <id>`** filters the deck listings: `slideless list --project` keeps
+**`--project <project>`** filters the deck listings: `slideless list --project` keeps
 the decks linked to it, and `slideless brand list --project` / `template list` /
 `reference list` do the same for the references. A project you cannot read
-answers the same way the project itself does, so the filter refuses with `No such
-project, or it is not yours to read.` rather than an empty page.
+answers the same way the project itself does, so the filter refuses with `No
+project "atlas" for you here.` (or `No such project, or it is not yours to read.`
+for an id) rather than an empty page.
 
-**`slideless push --project <id>`** is repeatable, and the two branches differ on
-purpose. On a **new deck** the projects ride in the commit itself: one
+**`slideless push --project <project>`** is repeatable. Given a slug whose project
+does not exist here yet, it makes the project when you sit in the project team of
+that slug, and the deck is its first. The two branches differ on purpose. On a **new deck** the projects ride in the commit itself: one
 transaction, and a project that does not qualify refuses the whole push, so a
-new deck is never half-placed. On an **existing deck** (the folder's
+new deck is never half-placed. The project of a slug is made after the kind, the
+file cap and every id have been checked, and before the upload. What only the server
+judges can still refuse the push after that (the title, the deck's `schema.json`,
+another slug that names nothing for you): the project then stays, empty, for the next
+push. On an **existing deck** (the folder's
 `.slideless.json` names one) the version is committed first and each project is
 linked after it, one call each: the push stays a success, the summary's
 `projects:` line names what the deck is in, and a project that refused prints its
-sentence on stderr under `project <id>:` without touching the others. `--json`
-carries the same as `projectLinks`, one `{ projectId, linked, error? }` per
-`--project` given.
+sentence on stderr under `project <project>:` without touching the others. `--json`
+carries the same as `projectLinks`, one `{ project, projectId, linked, error? }`
+per project: `project` is what you typed, `projectId` its id (what you typed again
+when nothing resolved it). A slug and the id of one project are one link
+and one row, under the name typed first.
 
 The refusals every project verb shares read as sentences: `No such project, or it
 is not yours to read. (A project you are not a member of answers the same way:

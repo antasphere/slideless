@@ -945,6 +945,18 @@ export const en = {
   'projects.descriptionLabel': 'Description',
   'projects.descriptionPlaceholder': 'What this project is for',
   'projects.descriptionHint': 'Optional. 2000 characters at most.',
+  'projects.slugLabel': 'Slug',
+  'projects.slugPlaceholder': 'autumn-launch',
+  'projects.slugHint':
+    'Lowercase letters, digits and hyphens. The name the project is called by in commands.',
+  'projects.slugBoundHint': "This project is bound to its team at Antasphere. Its slug follows the team's.",
+  'projects.slugBindsHint':
+    'Lowercase letters, digits and hyphens. The name the project is called by in commands. In this workspace it also binds the project to the project team of that key at Antasphere, and the people of that team get access at once.',
+  'projects.slugRestrictedHint':
+    'In this workspace a slug gives a project team access to the project, so only an owner or an admin sets it.',
+  'projects.slugInvalid':
+    'A slug is lowercase letters and digits, in words joined by single hyphens, 60 characters at most, and never shaped like an id.',
+  'projects.slugRefusedRestSaved': 'The name and the description are saved. The slug is not. {reason}',
   'projects.notFoundTitle': 'Project not found',
   'projects.notFoundBody': 'This project does not exist, or you are not one of its members.',
   'projects.backToProjects': 'Back to projects',
@@ -963,6 +975,10 @@ export const en = {
   'projects.unarchivedToast': '{name} is active again',
   'projects.unarchiveFailed': 'Failed to unarchive the project',
   'projects.refusedArchived': 'This project is archived. Nothing in it can change until it is unarchived.',
+  'projects.refusedSlugTaken': 'Another project of this workspace already has this slug.',
+  'projects.refusedSlugRestricted': 'In this workspace, only an owner or an admin gives a project its slug.',
+  'projects.refusedManagedByHub':
+    'This project is bound to its team at Antasphere. Its team and its slug are managed there.',
   'projects.roleManager': 'Manager',
   'projects.roleEditor': 'Editor',
   'projects.roleViewer': 'Viewer',
@@ -1086,6 +1102,8 @@ export const en = {
   'teams.hubManagedCta': 'Manage at Antasphere',
   'teams.manageTeam': 'Manage team at Antasphere',
   'projects.members.teamChip': 'Team',
+  'projects.members.projectTeamChip': 'Project team',
+  'projects.members.projectTeamManaged': 'Managed at Antasphere',
   'projects.members.teamPeople': '{n} people',
   'projects.members.teamPeopleOne': '1 person',
   'projects.members.peopleGroup': 'People',

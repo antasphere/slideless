@@ -35,6 +35,7 @@ import {
   type PushOptions
 } from './content.js';
 import { registerTemplateSchemaCommands } from './documents.js';
+import { parseProjectRef } from '../project-refs.js';
 import { withProjectRefusal } from './projects.js';
 
 /**
@@ -105,7 +106,7 @@ function registerFamily(program: Command, io: CliIo, family: Family): void {
     .option('--cursor <cursor>', 'resume from a previous nextCursor')
     .option('--limit <n>', 'page size (1-100)', (v: string) => parseInt(v, 10))
     .option('--all', 'follow nextCursor until every page is fetched', false)
-    .option('--project <id>', `only the ${noun}s in this project`)
+    .option('--project <project>', `only the ${noun}s in this project (its slug or its id)`)
     .action(
       async (
         opts: { type?: string; cursor?: string; limit?: number; all: boolean; project?: string },
@@ -118,7 +119,7 @@ function registerFamily(program: Command, io: CliIo, family: Family): void {
           ...(type ? { type } : {}),
           ...(opts.cursor ? { cursor: opts.cursor } : {}),
           ...(opts.limit !== undefined ? { limit: opts.limit } : {}),
-          ...(opts.project !== undefined ? { project: opts.project } : {})
+          ...(opts.project !== undefined ? { project: parseProjectRef(opts.project) } : {})
         };
         const listed = (p: ReferenceListParams) =>
           withProjectRefusal(opts.project, () => ctx.client.references(p));

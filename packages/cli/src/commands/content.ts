@@ -51,6 +51,7 @@ import {
   resolveReference,
   splitRefAtVersion
 } from '../references.js';
+import { ensuredProjectId, isSlugRef, linkByRef, parseProjectRef } from '../project-refs.js';
 import { explainDeckProjectRefusal, projectsLine, projectsOf } from './projects.js';
 
 /**
@@ -215,8 +216,8 @@ export function registerContentCommands(program: Command, io: CliIo): void {
     )
     .option('--template <ref[@n]>', 'record the template this deck was made from (same forms as --brand)')
     .option(
-      '--project <id>',
-      'put the deck in this project (repeatable; a new deck is linked in the commit, an existing one right after)',
+      '--project <project>',
+      'put the deck in this project, by its slug or its id (repeatable; a new deck is linked in the commit, an existing one right after)',
       collectOption
     )
     .action(async (path: string | undefined, opts: PushOptions, cmd: Command) => {
@@ -597,7 +598,8 @@ export interface PushOptions {
   /** `<ref>[@n]`: the template to record on the deck. */
   template?: string;
   /**
-   * `--project <id>`, repeatable (ADR 026): the projects this deck goes in.
+   * `--project <project>`, repeatable (ADR 026): the projects this deck goes
+   * in, each by its slug or its id.
    * Named `project` because that is the flag commander stores it under. A
    * NEW deck carries them in the commit (one transaction, one refusal); an
    * EXISTING one is linked by the link route after the version is
@@ -635,8 +637,11 @@ export interface PushResult {
   projectLinks: ProjectLinkOutcome[];
 }
 
-/** What one `--project <id>` of a push came to. */
+/** What one `--project <project>` of a push came to. */
 export interface ProjectLinkOutcome {
+  /** The project as the person named it: its slug or its id. */
+  project: string;
+  /** The project's id; the name as typed when nothing resolved it. */
   projectId: string;
   linked: boolean;
   /** The refusal as a sentence, present exactly when `linked` is false. */
@@ -674,40 +679,30 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
   // is a usage error that must cost nothing.
   const references = await resolveProvenance(ctx, scan.rootDir, opts);
 
-  // `--project` given twice with the same id is one link, not two: the
-  // commit's `projectIds` would be a duplicate and the link route a second
-  // no-op call. Order is the one the person wrote.
-  const wantedProjects = [...new Set(opts.project ?? [])];
+  // `--project` given twice is one link, not two: the commit's `projectIds`
+  // would be a duplicate and the link route a second no-op call. Order is the
+  // one the person wrote. A text that can name no project is refused here.
+  const wantedProjects = [...new Set((opts.project ?? []).map(parseProjectRef))];
   // On a NEW deck the projects ride in the commit, which refuses the whole
-  // push over one of them: each is read once BEFORE any upload, like
+  // push over one of them: each is resolved once BEFORE any upload, like
   // `--brand`, so a wrong or unreadable `--project` costs nothing, and the
   // sentence names the project it was about. An existing deck commits its
   // version first and links after, one call each, so its link loop is the
   // one reporter (a refused project is a `linked: false` row, never an abort).
-  if (!existingId) {
-    for (const projectId of wantedProjects) {
-      try {
-        await ctx.client.project(projectId);
-      } catch (e) {
-        if (!(e instanceof PlatformApiError)) throw e;
-        // A key with the write scope alone cannot read a project, and the
-        // commit never needed it to: the commit answers such a key.
-        if (e.code === 'insufficient_scope' || e.code === 'endpoint_not_allowed') break;
-        // The project route's own 404 says what a read can say (no such
-        // project, or not yours to read); the role and the archive are the
-        // commit's to refuse, so its sentence is not borrowed here.
-        const line =
-          e.code === 'not_found'
-            ? explainProjectRefusal(e, 'project')
-            : (explainDeckProjectRefusal(e, 'push') ?? e.message);
-        throw new CliApiRefusal(`--project ${projectId}: ${line}`, e.status);
-      }
-    }
+  // The map is id → the name typed: a slug and the id of the same project are
+  // one link too. It comes LAST of the pre-flight: it is the one step that can
+  // write (the project of a slug is made from its team), so what this command
+  // refuses by itself has already been asked. What only the server judges (the
+  // title, the deck's schema, a second project) can still refuse after it, and
+  // leaves the project its team's next push will use.
+  if (!existingId && !['presentation', 'app', 'plan'].includes(opts.kind as string)) {
+    throw new CliUsageError('--kind must be presentation, app, or plan');
   }
-
-  // The cap, before the first write of either branch (discovery is a
-  // public read): a refusal here costs no upload.
+  // The cap (discovery is a public read): a refusal here costs no upload.
   refuseOverCap(scan, await resolveFileCapBytes(ctx));
+  const newDeckProjects = existingId
+    ? new Map<string, string>()
+    : await resolveForNewDeck(ctx, wantedProjects);
 
   let committed: VersionCommitted;
   let created: boolean;
@@ -733,9 +728,6 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
     created = false;
   } else {
     const kind = opts.kind as PresentationKind;
-    if (!['presentation', 'app', 'plan'].includes(kind)) {
-      throw new CliUsageError('--kind must be presentation, app, or plan');
-    }
     const title =
       opts.title ?? opts.defaultTitle ?? scan.rootDir.split('/').filter(Boolean).pop() ?? 'Untitled deck';
     const { uploadSession } = await ctx.client.createUploadSession();
@@ -751,13 +743,14 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
         // the project side: editor or more, none archived. One that does not
         // qualify refuses the WHOLE commit, which is what a new deck wants —
         // nothing half-placed.
-        ...(wantedProjects.length > 0 ? { projectIds: wantedProjects } : {})
+        ...(newDeckProjects.size > 0 ? { projectIds: [...newDeckProjects.keys()] } : {})
       });
     } catch (e) {
       // The pre-flight read every project; what refuses HERE is the role or
       // the archive, and the server names the project in `details`.
       if (e instanceof PlatformApiError && e.code === 'project_not_found') {
-        const named = (e.details as { projectId?: string } | undefined)?.projectId;
+        const refused = (e.details as { projectId?: string } | undefined)?.projectId;
+        const named = refused === undefined ? undefined : (newDeckProjects.get(refused) ?? refused);
         throw new CliUsageError(
           `--project${named ? ` ${named}` : ''}: ${explainDeckProjectRefusal(e, 'push') ?? e.message}`
         );
@@ -794,20 +787,27 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
   // is the point of the push, so a project that refuses must not undo it.
   // One link call per project, each outcome kept, the run still a success —
   // the summary says which went in and which did not, and why.
-  let projectLinks: ProjectLinkOutcome[] = wantedProjects.map((projectId) => ({ projectId, linked: true }));
-  if (!created && wantedProjects.length > 0) {
-    projectLinks = [];
-    for (const projectId of wantedProjects) {
+  const projectLinks: ProjectLinkOutcome[] = [...newDeckProjects].map(([projectId, project]) => ({
+    project,
+    projectId,
+    linked: true
+  }));
+  if (!created) {
+    for (const project of wantedProjects) {
       try {
-        const updated = await ctx.client.linkPresentationProject(committed.presentation.id, projectId);
-        committed = { ...committed, presentation: updated };
-        projectLinks.push({ projectId, linked: true });
+        const { presentation, projectId } = await linkByRef(ctx, committed.presentation.id, project);
+        committed = { ...committed, presentation };
+        // Its slug and its id are one project, so one row, under the first name typed.
+        if (!projectLinks.some((l) => l.linked && l.projectId === projectId)) {
+          projectLinks.push({ project, projectId, linked: true });
+        }
       } catch (e) {
-        if (!(e instanceof PlatformApiError)) throw e;
+        if (!(e instanceof PlatformApiError) && !(e instanceof CliApiRefusal)) throw e;
         projectLinks.push({
-          projectId,
+          project,
+          projectId: project,
           linked: false,
-          error: explainDeckProjectRefusal(e, 'link') ?? e.message
+          error: e instanceof CliApiRefusal ? e.message : (explainDeckProjectRefusal(e, 'link') ?? e.message)
         });
       }
     }
@@ -827,6 +827,67 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
     references,
     projectLinks
   };
+}
+
+/**
+ * The projects a NEW deck is born in, id → the name the person typed, each
+ * settled before the first byte leaves: a slug through `ensure` (which makes
+ * the project when only its team exists), an id by reading it.
+ *
+ * With several, every one is READ first and only the slugs nothing answered
+ * to are ensured, so a wrong id makes nothing. Two slugs that both have to be
+ * made are asked one after the other: when the second is refused, the first
+ * project stays, empty, as its team's people would have made it anyway.
+ */
+async function resolveForNewDeck(ctx: CliContext, wanted: readonly string[]): Promise<Map<string, string>> {
+  const idOf = new Map<string, string>();
+  const settle = async (ref: string, idFor: () => Promise<string>): Promise<void> => {
+    try {
+      idOf.set(ref, await idFor());
+    } catch (e) {
+      if (e instanceof CliApiRefusal) throw new CliApiRefusal(`--project ${ref}: ${e.message}`, e.status);
+      if (!(e instanceof PlatformApiError)) throw e;
+      // A key with the write scope alone cannot read a project, and the
+      // commit never needed it to: the commit answers such a key.
+      if (e.code === 'insufficient_scope' || e.code === 'endpoint_not_allowed') {
+        idOf.set(ref, ref);
+        return;
+      }
+      // The project route's own 404 says what a read can say (no such
+      // project, or not yours to read); the role and the archive are the
+      // commit's to refuse, so its sentence is not borrowed here.
+      const line =
+        e.code === 'not_found'
+          ? explainProjectRefusal(e, 'project')
+          : (explainDeckProjectRefusal(e, 'push') ?? e.message);
+      throw new CliApiRefusal(`--project ${ref}: ${line}`, e.status);
+    }
+  };
+  for (const ref of wanted) {
+    if (isSlugRef(ref)) {
+      if (wanted.length === 1) continue;
+      // A slug nothing answers to, for any reason, is `ensure`'s to settle below.
+      const there = await ctx.client.project(ref).catch((e: unknown) => {
+        if (e instanceof PlatformApiError) return null;
+        throw e;
+      });
+      if (there) idOf.set(ref, there.id);
+      continue;
+    }
+    await settle(ref, async () => {
+      await ctx.client.project(ref);
+      return ref.toLowerCase();
+    });
+  }
+  for (const ref of wanted) {
+    if (!idOf.has(ref)) await settle(ref, () => ensuredProjectId(ctx, ref));
+  }
+  const byId = new Map<string, string>();
+  for (const ref of wanted) {
+    const id = idOf.get(ref)!;
+    if (!byId.has(id)) byId.set(id, ref);
+  }
+  return byId;
 }
 
 /**
@@ -1005,7 +1066,7 @@ export function printPushResult(ctx: CliContext, result: PushResult, opts: Pick<
   // A refused link is not a failed push: the version is committed and the
   // url above is real. Say what did not go in, by project, on stderr.
   for (const link of projectLinks) {
-    if (!link.linked) ctx.io.err.write(`  project ${link.projectId}: ${link.error}\n`);
+    if (!link.linked) ctx.io.err.write(`  project ${link.project}: ${link.error}\n`);
   }
   if (!committed.version.hasAgentDoc) io.out.write(AGENT_DOC_HINT);
   openAfterPush(ctx, url, { created, flag: opts.open });

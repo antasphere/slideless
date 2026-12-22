@@ -43,4 +43,17 @@ describe('which controls of a project a person gets', () => {
     // a workspace admin reads the project as its manager without being a member of it
     expect(projectCan.leave(open('manager'), [{ userId: 'you' }], 'me')).toBe(false);
   });
+
+  it("a manager changes or removes every entry but the project's own team", () => {
+    const person = { kind: 'person' };
+    const team = { kind: 'team', managed: false };
+    const ownTeam = { kind: 'team', managed: true };
+    expect(projectCan.changeMember(open('manager'), person)).toBe(true);
+    expect(projectCan.changeMember(open('manager'), team)).toBe(true);
+    expect(projectCan.changeMember(open('manager'), ownTeam)).toBe(false);
+    for (const role of ['editor', 'viewer'] as const) {
+      expect(projectCan.changeMember(open(role), team)).toBe(false);
+    }
+    expect(projectCan.changeMember(shut('manager'), person)).toBe(false);
+  });
 });

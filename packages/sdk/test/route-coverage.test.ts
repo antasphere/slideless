@@ -111,10 +111,12 @@ const INVOKERS: Record<string, (c: PlatformClient) => Promise<unknown>> = {
   // The chassis' own project routes, inherited by PlatformClient.
   'GET /projects': (c) => c.projects(),
   'POST /projects': (c) => c.createProject({ name: 'P' }),
+  'POST /projects/ensure': (c) => c.ensureProject('acme'),
   'GET /projects/{id}': (c) => c.project(SAMPLE_ID),
   'PATCH /projects/{id}': (c) => c.updateProject(SAMPLE_ID, { name: 'P' }),
   'POST /projects/{id}/archive': (c) => c.archiveProject(SAMPLE_ID),
   'POST /projects/{id}/unarchive': (c) => c.unarchiveProject(SAMPLE_ID),
+  'POST /projects/{id}/release': (c) => c.releaseProject(SAMPLE_ID),
   'GET /projects/{id}/members': (c) => c.projectMembers(SAMPLE_ID),
   'POST /projects/{id}/members': (c) => c.addProjectMember(SAMPLE_ID, { email: 'a@b.co', role: 'viewer' }),
   'PATCH /projects/{id}/members/{userId}': (c) => c.setProjectMemberRole(SAMPLE_ID, SAMPLE_USER_ID, 'editor'),
