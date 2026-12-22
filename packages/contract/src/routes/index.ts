@@ -5,6 +5,7 @@ import {
   cursorPageQuerySchema,
   declaredContentLength,
   declareRouteEntitlements,
+  projectParamsSchema,
   type ActorHook,
   type ActorRef,
   type EntitlementRequest
@@ -240,7 +241,7 @@ export const projectBrandGetRoute = createRoute({
   path: '/projects/{id}/brand',
   tags: ['projects'],
   summary: "The project's brand: the brand reference its decks are authored with, or null",
-  request: { params: uuidParams },
+  request: { params: projectParamsSchema },
   responses: {
     200: jsonBody(projectBrandSchema, "The project's brand, or null"),
     401: errorResponses[401],
@@ -255,7 +256,7 @@ export const projectBrandSetRoute = createRoute({
   tags: ['projects'],
   summary: "Set the project's brand: a brand reference already linked to the project (project manager)",
   request: {
-    params: uuidParams,
+    params: projectParamsSchema,
     body: jsonRequestBody(projectBrandSetSchema, 'The deck that becomes the brand')
   },
   responses: {
@@ -273,7 +274,7 @@ export const projectBrandClearRoute = createRoute({
   path: '/projects/{id}/brand',
   tags: ['projects'],
   summary: "Clear the project's brand (project manager). The deck and its link stay",
-  request: { params: uuidParams },
+  request: { params: projectParamsSchema },
   responses: {
     200: jsonBody(projectBrandSchema, 'brand: null'),
     401: errorResponses[401],

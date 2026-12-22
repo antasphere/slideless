@@ -23,18 +23,24 @@ import {
   isAttachmentPath,
   type Audience,
   type ManifestEntry,
+  type PresentationProjectRef,
   type PresentationsListType,
   type Reference
 } from '@slideless/contract';
 import type { TemplateContract } from './data-contract.js';
 import type { WebhookEmitter } from '@antasphere/chassis-server';
 import { cursorRowId, keysetBefore, pageOf } from '@antasphere/chassis-server/util';
-import { PROJECTS_ID, projectGrantPredicate, projectRole } from '@antasphere/chassis-server/projects';
+import {
+  PROJECTS_ID,
+  projectGrantPredicate,
+  projectIdByRef,
+  projectRole
+} from '@antasphere/chassis-server/projects';
 import {
   PRESENTATIONS_ID,
-  canLinkIntoProject,
   deckProjectReadPredicate,
   readsDeckThroughProject,
+  resolveLinkTargets,
   writesDeckThroughProject
 } from './projects.js';
 import { emitDeckEvent } from './deck-webhooks.js';
@@ -319,7 +325,8 @@ export class PresentationService {
     /** The AGENT.md frontmatter, read by the caller before the transaction (ADR 025). */
     reference: CommitReference;
     /**
-     * Projects the new deck is linked to in this commit (ADR 026). The
+     * Projects the new deck is linked to in this commit (ADR 026), each by
+     * its id or its slug (`resolveLinkTargets`). The
      * caller owns the deck they create, so only the project side is asked:
      * editor or more on each, none archived. One that does not qualify
      * refuses the whole commit, uniformly (`project_not_found`): a project
@@ -351,23 +358,9 @@ export class PresentationService {
         return { ok: false, failure: { code: 'session_expired' } };
       }
 
-      // The project rows FOR SHARE first, like `linkProject`: an archive
-      // landing between this check and the link insert waits here, or is
-      // seen by the check (a fresh snapshot per statement under READ
-      // COMMITTED). A phantom id locks nothing and fails the check.
-      const projectIds = [...new Set(opts.projectIds ?? [])];
-      if (projectIds.length > 0) {
-        await tx
-          .select({ id: projects.id })
-          .from(projects)
-          .where(and(inArray(projects.id, projectIds), eq(projects.workspaceId, opts.workspaceId)))
-          .for('share');
-      }
-      for (const projectId of projectIds) {
-        if (!(await canLinkIntoProject(tx, opts.principal, projectId))) {
-          return { ok: false, failure: { code: 'project_not_found', projectId } };
-        }
-      }
+      const targets = await resolveLinkTargets(tx, opts.principal, opts.projectIds ?? []);
+      if (!targets.ok) return { ok: false, failure: { code: 'project_not_found', projectId: targets.ref } };
+      const { projectIds } = targets;
 
       const { missing, sizeBySha } = await this.lockAndResolveBlobs(
         tx,
@@ -869,19 +862,9 @@ export class PresentationService {
     const shapeFailure = this.validateManifestShape(opts.entryPath, opts.manifest);
     if (shapeFailure) return { ok: false, failure: shapeFailure };
     return this.db.transaction(async (tx): Promise<DocumentCommitResult> => {
-      const projectIds = [...new Set(opts.projectIds ?? [])];
-      if (projectIds.length > 0) {
-        await tx
-          .select({ id: projects.id })
-          .from(projects)
-          .where(and(inArray(projects.id, projectIds), eq(projects.workspaceId, opts.workspaceId)))
-          .for('share');
-      }
-      for (const projectId of projectIds) {
-        if (!(await canLinkIntoProject(tx, opts.principal, projectId))) {
-          return { ok: false, failure: { code: 'project_not_found', projectId } };
-        }
-      }
+      const targets = await resolveLinkTargets(tx, opts.principal, opts.projectIds ?? []);
+      if (!targets.ok) return { ok: false, failure: { code: 'project_not_found', projectId: targets.ref } };
+      const { projectIds } = targets;
       const { missing, sizeBySha } = await this.lockAndResolveBlobs(
         tx,
         opts.workspaceId,
@@ -1391,17 +1374,15 @@ export class PresentationService {
    * deck payload. A link to a project the caller is not a member of is left
    * out: its existence is not theirs to learn from a deck they read another way.
    */
-  async projectsOf(
-    principal: Principal,
-    deckIds: string[]
-  ): Promise<Map<string, Array<{ id: string; name: string; isBrand: boolean }>>> {
-    const byDeck = new Map<string, Array<{ id: string; name: string; isBrand: boolean }>>();
+  async projectsOf(principal: Principal, deckIds: string[]): Promise<Map<string, PresentationProjectRef[]>> {
+    const byDeck = new Map<string, PresentationProjectRef[]>();
     if (deckIds.length === 0) return byDeck;
     const rows = await this.db
       .select({
         presentationId: presentationProjects.presentationId,
         id: projects.id,
         name: projects.name,
+        slug: projects.slug,
         isBrand: presentationProjects.isBrand
       })
       .from(presentationProjects)
@@ -1416,10 +1397,20 @@ export class PresentationService {
       .orderBy(projects.name, projects.id);
     for (const row of rows) {
       const list = byDeck.get(row.presentationId) ?? [];
-      list.push({ id: row.id, name: row.name, isBrand: row.isBrand });
+      list.push({ id: row.id, name: row.name, slug: row.slug, isBrand: row.isBrand });
       byDeck.set(row.presentationId, list);
     }
     return byDeck;
+  }
+
+  /**
+   * The id of the project a route names, by its id or its slug (chassis
+   * 2.3.0), or null when no project of the workspace carries that slug. It
+   * grants nothing: every caller goes on to `projectRoleOf` with the id, and
+   * answers null and "not yours to read" with the same 404.
+   */
+  projectIdOf(principal: Principal, ref: string): Promise<string | null> {
+    return projectIdByRef(this.db, principal.workspaceId, ref);
   }
 
   /** The caller's effective role on a project of their workspace, or null (= 404). The chassis' own answer. */

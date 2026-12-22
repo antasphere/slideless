@@ -34,6 +34,7 @@ import { registerDocumentRoutes } from './api/documents.js';
 import { DocumentService } from './documents/service.js';
 import { validationBudget } from './documents/validate-budget.js';
 import { registerCollaboratorRoutes } from './api/collaborators.js';
+import { slidelessProjectTeams } from './presentations/project-teams.js';
 import { blobReadScope, PresentationService } from './presentations/service.js';
 import { formOwnerActor } from './presentations/form-owner-actor.js';
 import { linksOfDeck } from './presentations/links-of-deck.js';
@@ -513,6 +514,10 @@ export const slidelessTool: ToolDefinition<DeckEnvShape, DeckDomain, DeckBucket,
     },
 
     mcp: slidelessMcp,
+
+    // A project's own team at the hub holds editor on it here, and a push may
+    // create the project of a slug on demand (chassis 2.3.0, PRDCT-6938).
+    projectTeams: slidelessProjectTeams,
 
     // The billing rail (slot 22, PRDCT-2626): what Slideless prices, its
     // limits and its features per tier, beside the routes that declare them

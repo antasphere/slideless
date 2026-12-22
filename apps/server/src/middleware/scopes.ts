@@ -36,7 +36,8 @@ export const OAUTH_SCOPES = [
 /** The CLI key's fixed grant — the agent surface, never data:export; the webhooks scope rides it like read and write (Romain, 13 October 2026). */
 export const CLI_KEY_SCOPES = [READ, WRITE, WEBHOOKS] as const;
 
-const PROJECT_BRAND_RE = /^\/api\/v1\/projects\/[0-9a-fA-F-]{36}\/brand$/;
+/** `{id}` is a project's id or its slug, the alphabet the chassis' own project rules read (chassis 2.3.0). */
+const PROJECT_BRAND_RE = /^\/api\/v1\/projects\/[0-9a-zA-Z-]{1,60}\/brand$/;
 
 const deckRules: ReadonlyArray<ScopeRule<Scope>> = [
   // Presentation domain (ADR 011): the primary agent surface. Covers the

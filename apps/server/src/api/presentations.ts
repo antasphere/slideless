@@ -547,9 +547,14 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
   api.openapi(presentationsListRoute, async (c) => {
     const principal = c.get('principal')!;
     const { cursor, limit, type, default: defaultOnly, project } = c.req.valid('query');
-    // `project` names a project the caller must be able to READ: 404
-    // otherwise, under every `type`, like the project itself (ADR 026).
-    if (project !== undefined && (await service.projectRoleOf(principal, project)) === null) {
+    // `project` names, by its id or its slug, a project the caller must be
+    // able to READ: 404 otherwise, under every `type`, like the project itself
+    // (ADR 026), and the same 404 for a slug no project carries.
+    const projectId = project === undefined ? undefined : await service.projectIdOf(principal, project);
+    if (
+      projectId === null ||
+      (projectId !== undefined && (await service.projectRoleOf(principal, projectId)) === null)
+    ) {
       return c.json(err('project_not_found', 'Project not found'), 404);
     }
     // Scoped in the service (ADR 013): admins/owners see the whole
@@ -560,7 +565,7 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
       limit,
       ...(type !== undefined ? { type } : {}),
       ...(defaultOnly === 'true' ? { defaultOnly: true } : {}),
-      ...(project !== undefined ? { projectId: project } : {})
+      ...(projectId !== undefined ? { projectId } : {})
     });
     return c.json({ presentations: await wireMany(principal, presentations), nextCursor }, 200);
   });
@@ -673,11 +678,12 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
   // Linking WIDENS who reads the deck, so it is the deck administrator's act
   // (canAdministerDeck), with editor or more on the project: an editor adds a
   // deck OF THEIR OWN. Order: the deck's 404, the deck's 403, then the
-  // project's 404, 403, 409.
+  // project's 404, 403, 409. `{projectId}` is the project's id or its slug, on
+  // every route below; a slug no project carries is that same project 404.
   api.openapi(presentationProjectLinkRoute, async (c) => {
     const principal = c.get('principal')!;
     if (principal.origin === 'guest') return guestForbidden(c);
-    const { id, projectId } = c.req.valid('param');
+    const { id, projectId: ref } = c.req.valid('param');
     const deck = await service.get(principal.workspaceId, id);
     if (!deck || !(await service.canRead(principal, deck))) return c.json(notFound(), 404);
     if (!canAdministerDeck(principal, deck)) {
@@ -686,8 +692,9 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
         403
       );
     }
-    const role = await service.projectRoleOf(principal, projectId);
-    if (role === null) return c.json(projectNotFound(), 404);
+    const projectId = await service.projectIdOf(principal, ref);
+    const role = projectId === null ? null : await service.projectRoleOf(principal, projectId);
+    if (projectId === null || role === null) return c.json(projectNotFound(), 404);
     if (!projectRoleAtLeast(role, 'editor')) {
       return c.json(err('insufficient_project_role', 'This needs the editor role on the project'), 403);
     }
@@ -711,9 +718,17 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
   api.openapi(presentationProjectUnlinkRoute, async (c) => {
     const principal = c.get('principal')!;
     if (principal.origin === 'guest') return guestForbidden(c);
-    const { id, projectId } = c.req.valid('param');
+    const { id, projectId: ref } = c.req.valid('param');
     const deck = await service.get(principal.workspaceId, id);
     if (!deck || !(await service.canRead(principal, deck))) return c.json(notFound(), 404);
+    const notLinked = () => c.json(err('not_linked', 'This deck is not in that project'), 404);
+    const projectId = await service.projectIdOf(principal, ref);
+    // A slug no project carries answers what an existing, unreadable project
+    // would: `not_linked` to the deck administrator, who is never told more
+    // than "your deck is not in there", and the project's 404 to anyone else.
+    if (projectId === null) {
+      return canAdministerDeck(principal, deck) ? notLinked() : c.json(projectNotFound(), 404);
+    }
     // The deck administrator severs the link by its EXISTENCE, without
     // reading the project: an owner removed from the project (or swept from
     // it) must still be able to take their deck back out, or the project's
@@ -732,9 +747,7 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
         return c.json(projectArchived(), 409);
       }
     }
-    if (!(await service.unlinkProject(principal.workspaceId, deck.id, projectId))) {
-      return c.json(err('not_linked', 'This deck is not in that project'), 404);
-    }
+    if (!(await service.unlinkProject(principal.workspaceId, deck.id, projectId))) return notLinked();
     c.set('audit', {
       action: 'presentation.project_unlink',
       resourceType: 'presentation',
@@ -751,8 +764,10 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
 
   api.openapi(projectBrandGetRoute, async (c) => {
     const principal = c.get('principal')!;
-    const { id } = c.req.valid('param');
-    if ((await service.projectRoleOf(principal, id)) === null) return c.json(projectNotFound(), 404);
+    const id = await service.projectIdOf(principal, c.req.valid('param').id);
+    if (id === null || (await service.projectRoleOf(principal, id)) === null) {
+      return c.json(projectNotFound(), 404);
+    }
     // A project member reads the brand through the link itself (canReadDeck's
     // project branch); the check stays, so the answer never outruns the rule.
     const brand = await service.projectBrand(principal.workspaceId, id);
@@ -762,10 +777,10 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
 
   api.openapi(projectBrandSetRoute, async (c) => {
     const principal = c.get('principal')!;
-    const { id } = c.req.valid('param');
+    const id = await service.projectIdOf(principal, c.req.valid('param').id);
     const { presentationId } = c.req.valid('json');
-    const role = await service.projectRoleOf(principal, id);
-    if (role === null) return c.json(projectNotFound(), 404);
+    const role = id === null ? null : await service.projectRoleOf(principal, id);
+    if (id === null || role === null) return c.json(projectNotFound(), 404);
     if (role !== 'manager') {
       return c.json(err('insufficient_project_role', 'This needs the manager role on the project'), 403);
     }
@@ -793,9 +808,9 @@ export function registerPresentationRoutes(api: OpenAPIHono, deps: PresentationR
 
   api.openapi(projectBrandClearRoute, async (c) => {
     const principal = c.get('principal')!;
-    const { id } = c.req.valid('param');
-    const role = await service.projectRoleOf(principal, id);
-    if (role === null) return c.json(projectNotFound(), 404);
+    const id = await service.projectIdOf(principal, c.req.valid('param').id);
+    const role = id === null ? null : await service.projectRoleOf(principal, id);
+    if (id === null || role === null) return c.json(projectNotFound(), 404);
     if (role !== 'manager') {
       return c.json(err('insufficient_project_role', 'This needs the manager role on the project'), 403);
     }

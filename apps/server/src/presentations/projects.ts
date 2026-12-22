@@ -1,8 +1,8 @@
-import { eq, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { presentationProjects } from '@slideless/db';
 import type { Principal } from '@antasphere/chassis-contract';
-import type { DbConn } from '@antasphere/chassis-db';
-import { projectGrantPredicate } from '@antasphere/chassis-server/projects';
+import { projects, type DbConn } from '@antasphere/chassis-db';
+import { projectGrantPredicate, projectIdByRef } from '@antasphere/chassis-server/projects';
 
 /**
  * The PROJECT branch of the deck access rules (ADR 026, amending ADR 013).
@@ -58,6 +58,46 @@ export function canLinkIntoProject(
     conn,
     projectGrantPredicate(principal, sql`${projectId}::uuid`, { atLeast: 'editor', access: 'write' })
   );
+}
+
+/**
+ * The projects a NEW deck is born in, each named by its id or its slug
+ * (chassis 2.3.0): resolved inside the workspace, one id per project however
+ * often and however it was named, the rows locked FOR SHARE, and the caller an
+ * editor or more of each with none archived (`canLinkIntoProject`). Runs in
+ * the commit's transaction.
+ *
+ * The refusal carries the reference AS TYPED, never the id it resolved to: a
+ * slug no project carries and a project the caller cannot read must answer the
+ * very same bytes, or the answer would hand out the id of a project whose
+ * existence is not theirs to learn.
+ */
+export async function resolveLinkTargets(
+  tx: DbConn,
+  principal: AccessPrincipal,
+  refs: readonly string[]
+): Promise<{ ok: true; projectIds: string[] } | { ok: false; ref: string }> {
+  const refById = new Map<string, string>();
+  for (const ref of refs) {
+    const id = await projectIdByRef(tx, principal.workspaceId, ref);
+    if (id === null) return { ok: false, ref };
+    if (!refById.has(id)) refById.set(id, ref);
+  }
+  const projectIds = [...refById.keys()];
+  if (projectIds.length === 0) return { ok: true, projectIds };
+  // The project rows FOR SHARE first, like `linkProject`: an archive landing
+  // between this check and the link insert waits here, or is seen by the check
+  // (a fresh snapshot per statement under READ COMMITTED). A phantom id locks
+  // nothing and fails the check.
+  await tx
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(inArray(projects.id, projectIds), eq(projects.workspaceId, principal.workspaceId)))
+    .for('share');
+  for (const [id, ref] of refById) {
+    if (!(await canLinkIntoProject(tx, principal, id))) return { ok: false, ref };
+  }
+  return { ok: true, projectIds };
 }
 
 async function holds(conn: DbConn, predicate: SQL): Promise<boolean> {
