@@ -14,7 +14,7 @@ import {
 } from '@slideless/contract';
 import { CliApiRefusal, CliUsageError, printJson, table, type CliIo } from '@antasphere/chassis-cli';
 import { requireApiKey, resolveContext, type CliContext } from '../cli.js';
-import { ensuredProjectId, isSlugRef, parseProjectRef } from '../project-refs.js';
+import { bornInProjects, parseProjectRef } from '../project-refs.js';
 import { resolveReference } from '../references.js';
 import { listReferences } from './content.js';
 
@@ -115,16 +115,16 @@ export function registerDocumentCommands(program: Command, io: CliIo): void {
       const wanted = opts.project.map(parseProjectRef);
       await requireApiKey(ctx);
       const template = await resolveTemplate(ctx, opts.from);
-      // A slug goes through `ensure`, like a push: the project is made when
-      // only its team exists. An id is the server's to judge, with the document.
-      const projectIds = new Set<string>();
-      for (const ref of wanted) projectIds.add(isSlugRef(ref) ? await ensuredProjectId(ctx, ref) : ref);
+      // A project that only its team has yet is made by the document, like by
+      // a push, and only once nothing else refuses the document.
       const written = await refusalsWithDetails(() =>
-        ctx.client.createDocument(template.id, {
-          data,
-          ...(opts.title !== undefined ? { title: opts.title } : {}),
-          ...(projectIds.size > 0 ? { projectIds: [...projectIds] } : {})
-        })
+        bornInProjects(ctx, wanted, (projectIds) =>
+          ctx.client.createDocument(template.id, {
+            data,
+            ...(opts.title !== undefined ? { title: opts.title } : {}),
+            ...(projectIds.length > 0 ? { projectIds } : {})
+          })
+        )
       );
       if (ctx.json) return printJson(io, written);
       const id = written.presentation.id;

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { DbConn } from '@antasphere/chassis-db';
+import type { Logger } from '@antasphere/chassis-server/logger';
 import type { ProjectTeamsDeclaration } from '@antasphere/chassis-server/projects';
 
 /**
@@ -18,8 +19,24 @@ import type { ProjectTeamsDeclaration } from '@antasphere/chassis-server/project
 export const slidelessProjectTeams = {
   role: 'editor',
   createOnDemand: true,
-  guard: async (candidate, { db }) => !(await stampedProjectAwaits(db, candidate))
-} as const satisfies ProjectTeamsDeclaration<unknown>;
+  // It ANSWERS, it never throws: the chassis asks it project by project inside
+  // one pass, and a project whose check could not be read stays unbound, said
+  // in the log, while the others of the workspace bind. The next pass asks
+  // again. The read has a transaction of its own (a savepoint when `db` is
+  // already one), so its failure does not end the caller's.
+  guard: async (candidate, { db, getTool }) => {
+    try {
+      return !(await db.transaction((tx) => stampedProjectAwaits(tx, candidate)));
+    } catch (err) {
+      const { workspaceId, projectId, slug } = candidate;
+      getTool()?.logger.error(
+        { err, workspaceId, projectId, slug },
+        'project binding: the check for a stamped project failed, this project stays unbound until the next pass'
+      );
+      return false;
+    }
+  }
+} as const satisfies ProjectTeamsDeclaration<{ logger: Logger }>;
 
 /**
  * True when ANOTHER live project of the workspace still waits for this slug:
@@ -35,8 +52,10 @@ export const slidelessProjectTeams = {
  *
  * A project that is itself stamped with this slug is the one Exos means, and
  * passes. An archived project waits for nothing. The stamp is metadata, which
- * a project's manager may write: the worst a false one does is hold back a
- * binding, never grant one.
+ * a project's manager may write, so nothing HERE grants on it: a false one
+ * holds a binding back. What copies a stamp into a slug, and so can bind, is an
+ * owner's command, and it leaves alone a project that people outside its team
+ * are on (`packages/cli/src/commands/project-slugs.ts`).
  */
 async function stampedProjectAwaits(
   db: DbConn,

@@ -55,8 +55,9 @@ team**, under the project's slug. The Slideless project of that slug belongs to 
   managed: its role and its removal are refused there (`403 managed_by_hub`), and the answer says
   where the team is managed.
 - **The first push makes the project.** `slideless push --project northwind` by someone who sits in
-  that team creates the Slideless project when there is none, named after the team. Someone who does
-  not sit in it gets the answer of a project that does not exist, and nothing is made.
+  that team, or by an owner or an admin of the workspace, creates the Slideless project when there is
+  none, named after the team. Anyone else gets the answer of a project that does not exist, and
+  nothing is made.
 - **A rename follows.** When the project's slug changes at the account site, it changes here on the
   next refresh. The old slug names nothing any more. The decks do not move.
 - **A project closed at the account site gives up its team here.** Its people lose the access they held
@@ -92,9 +93,16 @@ slideless projects slugs-from-exos --apply
 ```
 
 It leaves alone, and names, a project that already has another slug, two projects that carry the same
-one, a slug another project holds, and an archived project. Until such a project has its slug,
-Slideless refuses to make a second project under it: a push to that slug answers that there is no
-such project, rather than landing the deck beside the others.
+one, a slug another project holds, and an archived project. It leaves alone too a project that somebody
+outside its project team is on, because they would read what the team puts there: it names them, and
+you give that project its slug by hand once you know they belong. (An owner or an admin of the
+workspace reads every project and does not count.) Until such a project has its slug, Slideless
+refuses to make a second project under it: a push to that slug answers that there is no such project,
+rather than landing the deck beside the others.
+
+An archived project waits for nothing. Give a project its slug **before** you archive it: while it is
+archived without one, a push to the slug makes a new project, and the archived one can no longer take
+the slug when you bring it back.
 
 ## The three roles
 

@@ -2,9 +2,9 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Project, Team } from '@antasphere/chassis-contract';
+import type { Project, ProjectMember, Team } from '@antasphere/chassis-contract';
 import { run } from '../src/index.js';
-import { planSlugs } from '../src/commands/project-slugs.js';
+import { ownTeamOf, planSlugs, withAccess } from '../src/commands/project-slugs.js';
 import { writeLink } from '../src/manifest.js';
 import { DECK, routedHarness, VERSION_ROW, type Route } from './harness.js';
 
@@ -84,8 +84,9 @@ describe('push --project <slug>, a new deck', () => {
     const h = routedHarness([ensured(), ...uploadRoutes()]);
     expect(await run(argv('push', await deckDir(), '--project', 'acme', '--no-open'), h.io)).toBe(0);
     expect(h.err()).toBe('');
-    expect(wire(h.calls)[0]).toBe('POST /api/v1/projects/ensure');
-    expect(h.calls[0]!.body).toEqual({ slug: 'acme' });
+    // The cap (a public read), then the project, then the upload.
+    expect(wire(h.calls).slice(0, 2)).toEqual(['GET /api/v1/instance', 'POST /api/v1/projects/ensure']);
+    expect(h.calls[1]!.body).toEqual({ slug: 'acme' });
     const commit = h.calls.find((c) => c.path.endsWith('/commit'))!;
     expect((commit.body as { projectIds: string[] }).projectIds).toEqual([PROJECT]);
   });
@@ -110,7 +111,7 @@ describe('push --project <slug>, a new deck', () => {
   it('a slug that names nothing for the caller refuses before any upload', async () => {
     const h = routedHarness([ensure(() => refusal(404, 'not_found')), ...uploadRoutes()]);
     expect(await run(argv('push', await deckDir(), '--project', 'acme', '--no-open'), h.io)).toBe(1);
-    expect(wire(h.calls)).toEqual(['POST /api/v1/projects/ensure']);
+    expect(wire(h.calls)).toEqual(['GET /api/v1/instance', 'POST /api/v1/projects/ensure']);
     expect(h.err()).toContain('--project acme: No project "acme" for you here.');
   });
 
@@ -130,11 +131,50 @@ describe('push --project <slug>, a new deck', () => {
     expect(h.err()).toContain(`"Acme Corp" is neither a project's slug nor its id.`);
   });
 
+  it('a push refused for its own reasons makes no project: the kind and the file cap come first', async () => {
+    const instance = (maxFileBytes: number): Route => ({
+      method: 'GET',
+      path: /\/api\/v1\/instance$/,
+      reply: () => ({ body: { entitlements: { limits: { 'files.maxBytes': { oss: maxFileBytes } } } } })
+    });
+    const kind = routedHarness([ensured(), instance(10_000_000), ...uploadRoutes()]);
+    const bad = argv('push', await deckDir(), '--project', 'acme', '--kind', 'nonsense', '--no-open');
+    expect(await run(bad, kind.io)).toBe(1);
+    expect(kind.err()).toContain('--kind must be presentation, app, or plan');
+    expect(wire(kind.calls)).not.toContain('POST /api/v1/projects/ensure');
+    const cap = routedHarness([ensured(), instance(3), ...uploadRoutes()]);
+    expect(await run(argv('push', await deckDir(), '--project', 'acme', '--no-open'), cap.io)).toBe(1);
+    expect(wire(cap.calls)).not.toContain('POST /api/v1/projects/ensure');
+  });
+
+  it('with several, each is read first: a wrong id makes nothing, and only the missing slug is ensured', async () => {
+    const read = (there: Record<string, string>): Route => ({
+      method: 'GET',
+      path: /\/api\/v1\/projects\/[^/]+$/,
+      reply: ({ path }) => {
+        const id = there[path.split('/').pop()!];
+        return id ? { body: { id, name: 'P' } } : refusal(404, 'not_found');
+      }
+    });
+    const wrong = routedHarness([read({}), ensured(), ...uploadRoutes()]);
+    const twice = argv('push', await deckDir(), '--project', 'acme', '--project', PROJECT_2, '--no-open');
+    expect(await run(twice, wrong.io)).toBe(1);
+    expect(wrong.err()).toContain(`--project ${PROJECT_2}: `);
+    expect(wire(wrong.calls)).not.toContain('POST /api/v1/projects/ensure');
+
+    const h = routedHarness([read({ beta: PROJECT_2 }), ensured(), ...uploadRoutes()]);
+    const both = argv('push', await deckDir(), '--project', 'acme', '--project', 'beta', '--no-open');
+    expect(await run(both, h.io)).toBe(0);
+    expect(h.calls.filter((c) => c.path.endsWith('/ensure')).map((c) => c.body)).toEqual([{ slug: 'acme' }]);
+    const commit = h.calls.find((c) => c.path.endsWith('/commit'))!;
+    expect((commit.body as { projectIds: string[] }).projectIds).toEqual([PROJECT, PROJECT_2]);
+  });
+
   it('an instance older than the slugs is said to be one, before any upload', async () => {
     const h = routedHarness([ensure(() => refusal(403, 'endpoint_not_allowed')), ...uploadRoutes()]);
     expect(await run(argv('push', await deckDir(), '--project', 'acme', '--no-open'), h.io)).toBe(1);
     expect(h.err()).toContain('This instance does not name projects by slug yet');
-    expect(wire(h.calls)).toEqual(['POST /api/v1/projects/ensure']);
+    expect(wire(h.calls)).toEqual(['GET /api/v1/instance', 'POST /api/v1/projects/ensure']);
   });
 });
 
@@ -144,6 +184,13 @@ describe('push --project <slug>, an existing deck, and projects link', () => {
     expect(await run(argv('push', await deckDir(true), '--project', 'acme', '--json'), h.io)).toBe(0);
     expect(wire(h.calls)).toContain(`PUT /api/v1/presentations/${DECK.id}/projects/acme`);
     expect(wire(h.calls)).not.toContain('POST /api/v1/projects/ensure');
+    expect(JSON.parse(h.out()).projectLinks).toEqual([{ project: 'acme', projectId: PROJECT, linked: true }]);
+  });
+
+  it('its slug and its id are one row, under the name typed first', async () => {
+    const h = routedHarness([linkRoute(() => ({ body: deckIn([ACME]) })), ...uploadRoutes()]);
+    const args = argv('push', await deckDir(true), '--project', 'acme', '--project', PROJECT, '--json');
+    expect(await run(args, h.io)).toBe(0);
     expect(JSON.parse(h.out()).projectLinks).toEqual([{ project: 'acme', projectId: PROJECT, linked: true }]);
   });
 
@@ -216,9 +263,28 @@ describe('a slug on the reads', () => {
     const h = routedHarness([list(() => refusal(404, 'project_not_found'))]);
     expect(await run(argv('list', '--project', 'acme'), h.io)).toBe(1);
     expect(h.err()).toContain('No project "acme" for you here.');
-    const old = routedHarness([list(() => refusal(400, 'validation_error'))]);
+    const old = routedHarness([
+      list(() => refusal(400, 'validation_error', [{ path: ['project'], message: 'Invalid UUID' }]))
+    ]);
     expect(await run(argv('list', '--project', 'acme'), old.io)).toBe(1);
     expect(old.err()).toContain('Name the project by its id');
+  });
+
+  it('any other validation error, on a current instance, is never read as an older one', async () => {
+    const h = routedHarness([
+      list(() => refusal(400, 'validation_error', [{ path: ['limit'], message: 'Too big' }]))
+    ]);
+    expect(await run(argv('list', '--project', 'acme', '--limit', '500'), h.io)).toBe(1);
+    expect(h.err()).not.toContain('does not name projects by slug');
+    expect(h.err()).toContain('terse wire message');
+  });
+
+  it('the brand of a slug, on an instance whose allowlist only knows ids there, says to use the id', async () => {
+    const h = routedHarness([
+      { method: 'GET', path: /\/projects\/acme\/brand$/, reply: () => refusal(403, 'endpoint_not_allowed') }
+    ]);
+    expect(await run(argv('projects', 'brand', 'acme'), h.io)).toBe(1);
+    expect(h.err()).toContain('This instance does not name projects by slug yet');
   });
 
   it('unlink and brand send the slug in the path', async () => {
@@ -237,41 +303,72 @@ describe('a slug on the reads', () => {
 });
 
 describe('document create --project <slug>', () => {
-  it('sends the id the slug was settled to', async () => {
-    const TEMPLATE = { ...DECK, reference: { type: 'template', title: 'T' } };
+  const TEMPLATE = { ...DECK, reference: { type: 'template', title: 'T' } };
+  const list: Route = {
+    method: 'GET',
+    path: /\/api\/v1\/presentations$/,
+    reply: () => ({ body: { presentations: [TEMPLATE], nextCursor: null } })
+  };
+  const instances = (reply: Route['reply']): Route => ({ method: 'POST', path: /\/instances$/, reply });
+  const made = {
+    status: 201,
+    body: { presentation: DECK, version: VERSION_ROW, data: { template: { templateVersion: 1 } } }
+  };
+  const sent = (calls: Array<{ path: string; body?: unknown }>) =>
+    calls
+      .filter((c) => c.path.endsWith('/instances'))
+      .map((c) => (c.body as { projectIds: string[] }).projectIds);
+  async function create(routes: Route[]) {
     const file = join(await mkdtemp(join(tmpdir(), 'slideless-doc-')), 'data.json');
     await writeFile(file, '{}');
-    const h = routedHarness([
-      ensured(),
-      {
-        method: 'GET',
-        path: /\/api\/v1\/presentations$/,
-        reply: () => ({ body: { presentations: [TEMPLATE], nextCursor: null } })
-      },
-      {
-        method: 'POST',
-        path: /\/instances$/,
-        reply: () => ({
-          status: 201,
-          body: { presentation: DECK, version: VERSION_ROW, data: { template: { templateVersion: 1 } } }
-        })
-      }
-    ]);
-    const args = argv(
-      'document',
-      'create',
-      '--from',
-      DECK.id,
-      '--data',
-      file,
-      '--project',
-      'acme',
-      '--project',
-      PROJECT_2
+    const h = routedHarness([list, ...routes]);
+    const from = ['--from', DECK.id, '--data', file];
+    const rc = await run(
+      argv('document', 'create', ...from, '--project', 'acme', '--project', PROJECT_2),
+      h.io
     );
-    expect(await run(args, h.io)).toBe(0);
-    const created = h.calls.find((c) => c.path.endsWith('/instances'))!;
-    expect((created.body as { projectIds: string[] }).projectIds).toEqual([PROJECT, PROJECT_2]);
+    return { rc, h };
+  }
+
+  it('sends the names as typed, and makes nothing when the projects are there', async () => {
+    const { rc, h } = await create([instances(() => made), ensured()]);
+    expect(rc).toBe(0);
+    expect(sent(h.calls)).toEqual([['acme', PROJECT_2]]);
+    expect(wire(h.calls)).not.toContain('POST /api/v1/projects/ensure');
+  });
+
+  it('makes the project of a slug the server does not find, then asks again with its id', async () => {
+    const { rc, h } = await create([
+      instances(({ body }) =>
+        (body as { projectIds: string[] }).projectIds.includes('acme')
+          ? refusal(404, 'project_not_found', { projectId: 'acme' })
+          : made
+      ),
+      ensured()
+    ]);
+    expect(rc).toBe(0);
+    expect(sent(h.calls)).toEqual([
+      ['acme', PROJECT_2],
+      [PROJECT, PROJECT_2]
+    ]);
+  });
+
+  it('a document refused for its data makes no project; a refused id is not ensured, and never loops', async () => {
+    for (const answer of [
+      refusal(422, 'data_invalid', { issues: [] }),
+      refusal(404, 'project_not_found', { projectId: PROJECT_2 })
+    ]) {
+      const { rc, h } = await create([instances(() => answer), ensured()]);
+      expect(rc).toBe(1);
+      expect(sent(h.calls)).toHaveLength(1);
+      expect(wire(h.calls)).not.toContain('POST /api/v1/projects/ensure');
+    }
+    const stubborn = await create([
+      instances(() => refusal(404, 'project_not_found', { projectId: 'acme' })),
+      ensured()
+    ]);
+    expect(stubborn.rc).toBe(1);
+    expect(sent(stubborn.h.calls)).toHaveLength(2);
   });
 });
 
@@ -364,13 +461,79 @@ describe('the plan of slugs-from-exos', () => {
   });
 });
 
+const person = (userId: string, role = 'manager') =>
+  ({ kind: 'person', userId, name: userId, email: `${userId}@x.co`, role }) as unknown as ProjectMember;
+const seatOf = (t: Team, role = 'editor') =>
+  ({
+    kind: 'team',
+    teamId: t.id,
+    slug: t.slug,
+    name: t.name,
+    role,
+    managed: false
+  }) as unknown as ProjectMember;
+
+describe('who is on a project before it gets its slug', () => {
+  const [row] = planSlugs([project(1, { stamp: 'acme' })], [team('acme', 1)]);
+  const held = (members: ProjectMember[]) =>
+    withAccess(row!, {
+      members,
+      ownTeam: team('acme', 1),
+      ownPeople: new Set(['lena']),
+      admins: new Set(['camille'])
+    });
+
+  it('its own team, that team’s people and the owners stop nothing', () => {
+    const r = held([person('camille'), person('lena'), seatOf(team('acme', 1), 'viewer')]);
+    expect([r.status, r.outsiders, r.teamRole]).toEqual(['set', [], 'viewer']);
+  });
+
+  it('anyone else does, a person or a team, whatever their role', () => {
+    const r = held([person('marc', 'viewer'), seatOf(team('design', 4, 'team'))]);
+    expect(r.status).toBe('outsiders');
+    expect(r.outsiders.map((o) => [o.kind, o.name, o.role])).toEqual([
+      ['person', 'marc', 'viewer'],
+      ['team', 'DESIGN', 'editor']
+    ]);
+  });
+
+  it('its own team is the project team of the slug, else the hub team Exos named after it', () => {
+    const marked = team('acme', 1);
+    const plain = { ...team('acme', 1, 'team'), id: 't-plain', hubTeamId: 'h1' } as Team;
+    expect(ownTeamOf('acme', [plain, marked])).toBe(marked);
+    expect(ownTeamOf('acme', [plain])).toBe(plain);
+    // a team made HERE under that name is anybody's, not the account site's
+    expect(ownTeamOf('acme', [{ ...plain, hubTeamId: null } as Team])).toBeUndefined();
+  });
+});
+
 describe('projects slugs-from-exos', () => {
   const me = (role: string): Route => ({
     method: 'GET',
     path: /\/api\/v1\/me$/,
     reply: () => ({ body: { role, workspace: { id: 'w1', name: 'Antasphere' }, workspaces: [] } })
   });
-  const lists = (projects: unknown[], teams: unknown[] = []): Route[] => [
+  const paged = (path: RegExp, key: string, rows: unknown[]): Route => ({
+    method: 'GET',
+    path,
+    reply: ({ path: asked }) =>
+      asked.includes('cursor=')
+        ? { body: { [key]: rows.slice(1), nextCursor: null } }
+        : { body: { [key]: rows.slice(0, 1), nextCursor: rows.length > 1 ? 'c2' : null } }
+  });
+  const lists = (
+    projects: unknown[],
+    teams: unknown[] = [],
+    on: ProjectMember[] = [person('camille')],
+    seated: unknown[] = []
+  ): Route[] => [
+    paged(/\/api\/v1\/members$/, 'members', [
+      { userId: 'marc', role: 'member' },
+      { userId: 'camille', role: 'owner' }
+    ]),
+    paged(/\/api\/v1\/projects\/[^/]+\/members$/, 'members', on),
+    paged(/\/api\/v1\/teams\/[^/]+\/members$/, 'members', seated),
+    paged(/\/api\/v1\/teams$/, 'teams', teams),
     // Two pages: the plan is over the whole workspace, never its first page.
     {
       method: 'GET',
@@ -379,8 +542,7 @@ describe('projects slugs-from-exos', () => {
         path.includes('cursor=')
           ? { body: { projects: projects.slice(1), nextCursor: null } }
           : { body: { projects: projects.slice(0, 1), nextCursor: projects.length > 1 ? 'c2' : null } }
-    },
-    { method: 'GET', path: /\/api\/v1\/teams$/, reply: () => ({ body: { teams, nextCursor: null } }) }
+    }
   ];
   const patch = (reply: Route['reply']): Route => ({
     method: 'PATCH',
@@ -401,7 +563,7 @@ describe('projects slugs-from-exos', () => {
     expect(new Set(h.calls.map((c) => c.method))).toEqual(new Set(['GET']));
     expect(
       h.calls
-        .filter((c) => c.path.startsWith('/api/v1/projects'))
+        .filter((c) => c.path.startsWith('/api/v1/projects?'))
         .every((c) => c.path.includes('archived=all'))
     ).toBe(true);
     expect(h.out()).toContain('Antasphere: 3 projects, 3 stamped by Exos.');
@@ -422,6 +584,51 @@ describe('projects slugs-from-exos', () => {
       ['PATCH', `/api/v1/projects/${TWO.id}`, { slug: 'beta' }]
     ]);
     expect(h.out()).toContain('2 slugs written, 0 refused, 1 already had it, 0 left alone.');
+  });
+
+  it('--apply writes over no chosen slug, no side of a collision, and no other row left alone', async () => {
+    const h = routedHarness([
+      me('owner'),
+      ...lists([
+        project(4, { stamp: 'mine', slug: 'chosen' }),
+        project(5, { stamp: 'twin' }),
+        project(6, { stamp: 'twin' }),
+        project(7, { stamp: 'Not A Slug' }),
+        project(8, { stamp: 'old', archivedAt: '2026-01-01T00:00:00.000Z' })
+      ]),
+      patch(({ body }) => ({ body: { slug: (body as { slug: string }).slug } }))
+    ]);
+    expect(await run(argv('projects', 'slugs-from-exos', '--apply'), h.io)).toBe(0);
+    expect(h.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    expect(h.out()).toContain('0 slugs written, 0 refused, 0 already had it, 5 left alone.');
+  });
+
+  it('a project somebody outside its team is on is named and not written, on every page of people', async () => {
+    const h = routedHarness([
+      me('owner'),
+      // the team is on the second page of teams, the outsider on the second page of members
+      ...lists([ONE], [team('other', 1), team('acme', 1)], [person('camille'), person('marc')], []),
+      patch(() => ({ body: { ...ONE, slug: 'acme' } }))
+    ]);
+    expect(await run(argv('projects', 'slugs-from-exos', '--apply'), h.io)).toBe(0);
+    expect(h.calls.some((c) => c.method === 'PATCH')).toBe(false);
+    expect(h.out()).toContain('left alone: marc (manager) is on it and not in its project team');
+    expect(h.out()).toContain(`slideless projects update ${ONE.id} --slug acme`);
+  });
+
+  it('the team’s own people are found on every page, and the plan says the role the team loses', async () => {
+    const h = routedHarness([
+      me('owner'),
+      ...lists(
+        [ONE],
+        [team('other', 1), team('acme', 2)],
+        [person('marc'), seatOf(team('acme', 2), 'manager')],
+        [{ userId: 'lena' }, { userId: 'marc' }]
+      ),
+      patch(() => ({ body: {} }))
+    ]);
+    expect(await run(argv('projects', 'slugs-from-exos'), h.io)).toBe(0);
+    expect(h.out()).toContain('its team ("ACME", 2 people) becomes editor of it (it is manager today)');
   });
 
   it('one refusal stops nothing, is said, and the command fails', async () => {

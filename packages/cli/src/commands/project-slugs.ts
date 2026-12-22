@@ -1,5 +1,11 @@
 import type { Command } from 'commander';
-import { isProjectSlug, type Project, type Team } from '@antasphere/chassis-contract';
+import {
+  isProjectSlug,
+  type Project,
+  type ProjectMember,
+  type ProjectRole,
+  type Team
+} from '@antasphere/chassis-contract';
 import {
   CliApiRefusal,
   drainPages,
@@ -27,7 +33,16 @@ import { requireApiKey, resolveContext, type CliContext } from '../cli.js';
  *
  * What it leaves alone, each said by name: a project that already has a slug,
  * a stamp two projects share, a stamp another project already answers to, a
- * stamp that is no slug, an archived project (read-only until brought back).
+ * stamp that is no slug, an archived project (read-only until brought back),
+ * and a project that people OUTSIDE its team are on.
+ *
+ * That last one is why the stamp is not simply trusted. It is metadata, which
+ * anyone may write on a project of their own: a member could stamp theirs with
+ * the name of a team they do not sit in, and the slug would bring that team's
+ * decks to them. The server refuses a member who writes such a slug; this
+ * command, run by an owner, must not write it for them. So a project somebody
+ * else than its team and the workspace's owners and admins is on is named with
+ * those people, and given its slug by hand once they are known to belong.
  */
 
 /** Why a stamped project is or is not given its slug. */
@@ -41,7 +56,17 @@ export type SlugPlanStatus =
   /** Another project has this slug, or carries the same stamp. */
   | 'collision'
   | 'malformed'
-  | 'archived';
+  | 'archived'
+  /** People or teams outside its project team are on it: they would read what the team puts there. */
+  | 'outsiders';
+
+/** Someone on the project who is neither in its team nor an owner or admin of the workspace. */
+export interface SlugPlanOutsider {
+  kind: 'person' | 'team';
+  id: string;
+  name: string;
+  role: ProjectRole;
+}
 
 export interface SlugPlanRow {
   projectId: string;
@@ -55,6 +80,10 @@ export interface SlugPlanRow {
   conflictsWith: Array<{ projectId: string; name: string }>;
   /** The project team of this slug here, whose people get editor with it; null = none yet, nobody gains anything. */
   team: { teamId: string; name: string; membersCount: number } | null;
+  /** The role that team already holds on the project, given by hand; null = not on it. */
+  teamRole: ProjectRole | null;
+  /** On `outsiders`: who they are. */
+  outsiders: SlugPlanOutsider[];
 }
 
 /** The slug Exos wrote on the project, or null when there is no stamp at all. */
@@ -98,9 +127,51 @@ export function planSlugs(projects: readonly Project[], teams: readonly Team[]):
       slug: project.slug,
       status,
       conflictsWith: status === 'collision' ? others.map((o) => ({ projectId: o.id, name: o.name })) : [],
-      team: team ? { teamId: team.id, name: team.name, membersCount: team.membersCount } : null
+      team: team ? { teamId: team.id, name: team.name, membersCount: team.membersCount } : null,
+      teamRole: null,
+      outsiders: []
     };
   });
+}
+
+/**
+ * The project's own team as the workspace knows it: the project team of the
+ * slug, or the ordinary team Exos made under the name `project-<slug>`, for as
+ * long as nobody marked it at the account site.
+ */
+export function ownTeamOf(stamp: string, teams: readonly Team[]): Team | undefined {
+  return (
+    teams.find((t) => t.kind === 'project' && t.projectKey === stamp) ??
+    teams.find((t) => t.hubTeamId !== null && t.slug === `project-${stamp}`)
+  );
+}
+
+/** A row that would be written, held against who is on the project today. Pure, like the plan. */
+export function withAccess(
+  row: SlugPlanRow,
+  on: {
+    members: readonly ProjectMember[];
+    ownTeam: Team | undefined;
+    /** The people of that team, by user id. */
+    ownPeople: ReadonlySet<string>;
+    /** The workspace's owners and admins, who read every project anyway. */
+    admins: ReadonlySet<string>;
+  }
+): SlugPlanRow {
+  const outsiders = on.members.flatMap((m): SlugPlanOutsider[] => {
+    if (m.kind === 'team') {
+      return m.teamId === on.ownTeam?.id ? [] : [{ kind: 'team', id: m.teamId, name: m.name, role: m.role }];
+    }
+    if (on.admins.has(m.userId) || on.ownPeople.has(m.userId)) return [];
+    return [{ kind: 'person', id: m.userId, name: m.name || m.email, role: m.role }];
+  });
+  const held = on.members.find((m) => m.kind === 'team' && m.teamId === on.ownTeam?.id);
+  return {
+    ...row,
+    status: outsiders.length > 0 ? 'outsiders' : row.status,
+    teamRole: held?.role ?? null,
+    outsiders
+  };
 }
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
@@ -110,7 +181,10 @@ function explain(row: SlugPlanRow, done: boolean): string {
   switch (row.status) {
     case 'set': {
       const gain = row.team
-        ? `its team ("${row.team.name}", ${people(row.team.membersCount)}) ${done ? 'is' : 'becomes'} editor of it`
+        ? `its team ("${row.team.name}", ${people(row.team.membersCount)}) ${done ? 'is' : 'becomes'} editor of it` +
+          (row.teamRole !== null && row.teamRole !== 'editor'
+            ? ` (${done ? 'it was' : 'it is'} ${row.teamRole} ${done ? 'before' : 'today'})`
+            : '')
         : 'no project team has this slug yet, so nobody gains access';
       return `${done ? 'given' : 'would be given'} the slug; ${gain}`;
     }
@@ -124,26 +198,79 @@ function explain(row: SlugPlanRow, done: boolean): string {
       return 'left alone: this is not a slug (lowercase letters, digits and single hyphens)';
     case 'archived':
       return 'left alone: archived, so read-only';
+    case 'outsiders': {
+      const who = row.outsiders
+        .map((o) => `${o.kind === 'team' ? `the team "${o.name}"` : o.name} (${o.role})`)
+        .join(', ');
+      return (
+        `left alone: ${who} ${row.outsiders.length === 1 ? 'is' : 'are'} on it and not in its project team, ` +
+        `and would read what the team puts there. If that is right: ` +
+        `slideless projects update ${row.projectId} --slug ${row.stamp}`
+      );
+    }
   }
 }
 
+/** Every row of one of the paged lists. */
+async function everyRow<T>(
+  read: (cursor?: string) => Promise<{ rows: T[]; nextCursor: string | null }>
+): Promise<T[]> {
+  return drainPages(await read(), (cursor) => read(cursor));
+}
+
+/** The plan with each row that would be written held against who is on the project. Reads only. */
+async function readAccess(
+  ctx: CliContext,
+  plan: readonly SlugPlanRow[],
+  teams: readonly Team[]
+): Promise<SlugPlanRow[]> {
+  if (!plan.some((row) => row.status === 'set')) return [...plan];
+  const members = await everyRow(async (cursor) => {
+    const page = await ctx.client.members({ limit: 100, ...(cursor ? { cursor } : {}) });
+    return { rows: page.members, nextCursor: page.nextCursor };
+  });
+  const admins = new Set(
+    members.filter((m) => m.role === 'owner' || m.role === 'admin').map((m) => m.userId)
+  );
+  const out: SlugPlanRow[] = [];
+  for (const row of plan) {
+    if (row.status !== 'set') {
+      out.push(row);
+      continue;
+    }
+    const ownTeam = ownTeamOf(row.stamp, teams);
+    const on = await everyRow(async (cursor) => {
+      const page = await ctx.client.projectMembers(row.projectId, {
+        limit: 100,
+        ...(cursor ? { cursor } : {})
+      });
+      return { rows: page.members, nextCursor: page.nextCursor };
+    });
+    const seated = ownTeam
+      ? await everyRow(async (cursor) => {
+          const page = await ctx.client.teamMembers(ownTeam.id, {
+            limit: 100,
+            ...(cursor ? { cursor } : {})
+          });
+          return { rows: page.members, nextCursor: page.nextCursor };
+        })
+      : [];
+    out.push(
+      withAccess(row, { members: on, ownTeam, ownPeople: new Set(seated.map((m) => m.userId)), admins })
+    );
+  }
+  return out;
+}
+
 async function readWorkspace(ctx: CliContext): Promise<{ projects: Project[]; teams: Team[] }> {
-  const firstProjects = await ctx.client.projects({ archived: 'all', limit: 100 });
-  const projects = await drainPages(
-    { rows: firstProjects.projects, nextCursor: firstProjects.nextCursor },
-    async (cursor) => {
-      const page = await ctx.client.projects({ archived: 'all', limit: 100, cursor });
-      return { rows: page.projects, nextCursor: page.nextCursor };
-    }
-  );
-  const firstTeams = await ctx.client.teams({ limit: 100 });
-  const teams = await drainPages(
-    { rows: firstTeams.teams, nextCursor: firstTeams.nextCursor },
-    async (cursor) => {
-      const page = await ctx.client.teams({ limit: 100, cursor });
-      return { rows: page.teams, nextCursor: page.nextCursor };
-    }
-  );
+  const projects = await everyRow(async (cursor) => {
+    const page = await ctx.client.projects({ archived: 'all', limit: 100, ...(cursor ? { cursor } : {}) });
+    return { rows: page.projects, nextCursor: page.nextCursor };
+  });
+  const teams = await everyRow(async (cursor) => {
+    const page = await ctx.client.teams({ limit: 100, ...(cursor ? { cursor } : {}) });
+    return { rows: page.teams, nextCursor: page.nextCursor };
+  });
   return { projects, teams };
 }
 
@@ -174,7 +301,7 @@ export function registerProjectSlugCommands(projects: Command, io: CliIo): void 
           409
         );
       }
-      const plan = planSlugs(held.projects, held.teams);
+      const plan = await readAccess(ctx, planSlugs(held.projects, held.teams), held.teams);
       const failed = new Map<string, string>();
       if (opts.apply) {
         for (const row of plan) {

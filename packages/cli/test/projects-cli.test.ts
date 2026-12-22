@@ -580,8 +580,8 @@ describe('push --project', () => {
     expect(h.err()).toContain(`--project ${PROJECT_2}: No such project`);
     // The read's own sentence: the role and the archive are the commit's to refuse.
     expect(h.err()).not.toContain('or you are not an editor of it');
-    // Nothing uploaded, nothing committed: the two reads are the whole conversation.
-    expect(h.calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+    // Nothing uploaded, nothing committed: the cap and the two reads are the whole conversation.
+    expect(h.calls.map((c) => c.method)).toEqual(['GET', 'GET', 'GET']);
   });
 
   it('a key without the read scope skips the pre-flight and lets the commit answer', async () => {

@@ -33,9 +33,24 @@ const olderInstance = (ref: string, status: number) =>
     status
   );
 
-/** True when the refusal is an older instance's: it asked for an id where a slug was sent. */
+/**
+ * True when the refusal is an older instance's, which knows ids alone: it
+ * refused the shape of the PROJECT it was sent (the query, the path or the
+ * body's list), or, on the brand, the path itself, which its allowlist only
+ * knew with an id in it. Any other validation error is the command's own
+ * mistake, on any instance, and says so itself.
+ */
 export function isOlderInstance(e: PlatformApiError, ref: string | undefined): boolean {
-  return ref !== undefined && isSlugRef(ref) && e.code === 'validation_error';
+  if (ref === undefined || !isSlugRef(ref)) return false;
+  if (e.code === 'endpoint_not_allowed') return true;
+  return (
+    e.code === 'validation_error' &&
+    Array.isArray(e.details) &&
+    (e.details as { path?: unknown }[]).some(
+      ({ path }) =>
+        Array.isArray(path) && ['project', 'projectId', 'projectIds', 'id'].includes(String(path[0]))
+    )
+  );
 }
 
 export function refuseOlderInstance(e: PlatformApiError, ref: string): never {
@@ -56,8 +71,7 @@ export async function ensuredProjectId(ctx: CliContext, slug: string): Promise<s
   } catch (e) {
     if (e instanceof PlatformApiError) {
       if (e.code === 'not_found') throw new CliApiRefusal(noSuchSlug(slug), e.status);
-      // No such route there: the allowlist of an older instance refuses the path itself.
-      if (e.code === 'endpoint_not_allowed') throw olderInstance(slug, e.status);
+      if (isOlderInstance(e, slug)) throw olderInstance(slug, e.status);
     }
     throw e;
   }
@@ -87,4 +101,32 @@ export async function linkByRef(
   }
   const projectId = await ensuredProjectId(ctx, ref);
   return { presentation: await ctx.client.linkPresentationProject(deckId, projectId), projectId };
+}
+
+/**
+ * Make something born in projects, asked FIRST with the references as typed:
+ * the server refuses for every reason of its own (the data, the template)
+ * before it looks at a project, so a refused call has made nothing. Only when
+ * it answers that a SLUG names no project is that one ensured, and the call
+ * asked again with its id.
+ */
+export async function bornInProjects<T>(
+  ctx: CliContext,
+  refs: readonly string[],
+  create: (projectIds: string[]) => Promise<T>
+): Promise<T> {
+  const settled = new Map<string, string>();
+  for (;;) {
+    try {
+      return await create([...new Set(refs.map((ref) => settled.get(ref) ?? ref))]);
+    } catch (e) {
+      if (!(e instanceof PlatformApiError)) throw e;
+      const older = refs.find((ref) => isOlderInstance(e, ref));
+      if (older !== undefined) throw olderInstance(older, e.status);
+      const refused = (e.details as { projectId?: unknown } | undefined)?.projectId;
+      const slug = refs.find((ref) => ref === refused && isSlugRef(ref) && !settled.has(ref));
+      if (e.code !== 'project_not_found' || slug === undefined) throw e;
+      settled.set(slug, await ensuredProjectId(ctx, slug));
+    }
+  }
 }

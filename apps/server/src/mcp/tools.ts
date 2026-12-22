@@ -344,7 +344,8 @@ async function pushInlineDeck(
 /** Said wherever a deck is PUT in a project: the one case where naming a project makes it. */
 const ON_DEMAND =
   'A slug whose project does not exist here yet is created on the spot when it is the slug of a ' +
-  'project team you belong to on the Antasphere account site.';
+  'project team you belong to on the Antasphere account site (or of any project team, for an owner ' +
+  'or an admin of the workspace).';
 
 /**
  * The id of the project a slug names, through the API's own `ensure`: the
@@ -373,11 +374,55 @@ async function ensuredProject(c: McpToolContext, slug: string): Promise<string> 
   }
 }
 
-/** The projects of a NEW deck as ids, each slug settled before anything is uploaded. */
-async function settledProjects(c: McpToolContext, refs: readonly string[] | undefined): Promise<string[]> {
-  const ids = new Set<string>();
-  for (const ref of refs ?? []) ids.add(isUuidShaped(ref) ? ref : await ensuredProject(c, ref));
-  return [...ids];
+/**
+ * The projects of a NEW deck as ids, each settled before anything is uploaded.
+ * With several, every one is READ first and only the slugs nothing answered to
+ * are ensured, so a wrong one beside a team's new project makes nothing.
+ */
+async function settledProjects(c: McpToolContext, refs: readonly string[] = []): Promise<string[]> {
+  const idOf = new Map<string, string>();
+  for (const ref of refs) {
+    if (refs.length === 1 && !isUuidShaped(ref)) continue;
+    try {
+      const there = (await callApi(c, `/api/v1/projects/${encodeURIComponent(ref)}`)) as { id: string };
+      idOf.set(ref, there.id);
+    } catch (e) {
+      if (!(e instanceof ApiToolError)) throw e;
+      if (!isUuidShaped(ref)) continue;
+      // An id is the commit's to judge, except the one that names nothing here.
+      if (e.code === 'not_found') {
+        throw new ApiToolError(404, 'project_not_found', `No project "${ref}" for this credential`);
+      }
+      idOf.set(ref, ref);
+    }
+  }
+  for (const ref of refs) if (!idOf.has(ref)) idOf.set(ref, await ensuredProject(c, ref));
+  return [...new Set(refs.map((ref) => idOf.get(ref)!))];
+}
+
+/**
+ * Make a deck that needs no upload, asked FIRST with the references as given:
+ * the API refuses for every reason of its own (the data, the template) before
+ * it looks at a project, so a refused call has made nothing. Only a slug it
+ * answers `project_not_found` for is ensured, and the call asked again.
+ */
+async function bornInProjects<T>(
+  c: McpToolContext,
+  refs: readonly string[] = [],
+  create: (projectIds: string[]) => Promise<T>
+): Promise<T> {
+  const settled = new Map<string, string>();
+  for (;;) {
+    try {
+      return await create([...new Set(refs.map((ref) => settled.get(ref) ?? ref))]);
+    } catch (e) {
+      if (!(e instanceof ApiToolError) || e.code !== 'project_not_found') throw e;
+      const refused = (e.details as { projectId?: unknown } | undefined)?.projectId;
+      const slug = refs.find((ref) => ref === refused && !isUuidShaped(ref) && !settled.has(ref));
+      if (slug === undefined) throw e;
+      settled.set(slug, await ensuredProject(c, slug));
+    }
+  }
 }
 
 /**
@@ -844,22 +889,23 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
       }
     },
     async ({ workspace, templateId, data, title, projectIds }) =>
-      write(workspace, async (c) => {
-        const projects = await settledProjects(c, projectIds);
-        return jsonText(
+      write(workspace, async (c) =>
+        jsonText(
           await withDataIssues(
-            callApi(c, `/api/v1/presentations/${encodeURIComponent(templateId)}/instances`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                data,
-                ...(title !== undefined ? { title } : {}),
-                ...(projects.length ? { projectIds: projects } : {})
+            bornInProjects(c, projectIds, (projects) =>
+              callApi(c, `/api/v1/presentations/${encodeURIComponent(templateId)}/instances`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  data,
+                  ...(title !== undefined ? { title } : {}),
+                  ...(projects.length ? { projectIds: projects } : {})
+                })
               })
-            })
+            )
           )
-        );
-      })
+        )
+      )
   );
 
   server.registerTool(

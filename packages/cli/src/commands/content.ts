@@ -690,14 +690,17 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
   // version first and links after, one call each, so its link loop is the
   // one reporter (a refused project is a `linked: false` row, never an abort).
   // The map is id → the name typed: a slug and the id of the same project are
-  // one link too.
+  // one link too. It comes LAST of the pre-flight: it is the one step that can
+  // write (the project of a slug is made from its team), so everything else
+  // that refuses this push has already been asked.
+  if (!existingId && !['presentation', 'app', 'plan'].includes(opts.kind as string)) {
+    throw new CliUsageError('--kind must be presentation, app, or plan');
+  }
+  // The cap (discovery is a public read): a refusal here costs no upload.
+  refuseOverCap(scan, await resolveFileCapBytes(ctx));
   const newDeckProjects = existingId
     ? new Map<string, string>()
     : await resolveForNewDeck(ctx, wantedProjects);
-
-  // The cap, before the first write of either branch (discovery is a
-  // public read): a refusal here costs no upload.
-  refuseOverCap(scan, await resolveFileCapBytes(ctx));
 
   let committed: VersionCommitted;
   let created: boolean;
@@ -723,9 +726,6 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
     created = false;
   } else {
     const kind = opts.kind as PresentationKind;
-    if (!['presentation', 'app', 'plan'].includes(kind)) {
-      throw new CliUsageError('--kind must be presentation, app, or plan');
-    }
     const title =
       opts.title ?? opts.defaultTitle ?? scan.rootDir.split('/').filter(Boolean).pop() ?? 'Untitled deck';
     const { uploadSession } = await ctx.client.createUploadSession();
@@ -793,9 +793,12 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
   if (!created) {
     for (const project of wantedProjects) {
       try {
-        const linked = await linkByRef(ctx, committed.presentation.id, project);
-        committed = { ...committed, presentation: linked.presentation };
-        projectLinks.push({ project, projectId: linked.projectId, linked: true });
+        const { presentation, projectId } = await linkByRef(ctx, committed.presentation.id, project);
+        committed = { ...committed, presentation };
+        // Its slug and its id are one project, so one row, under the first name typed.
+        if (!projectLinks.some((l) => l.linked && l.projectId === projectId)) {
+          projectLinks.push({ project, projectId, linked: true });
+        }
       } catch (e) {
         if (!(e instanceof PlatformApiError) && !(e instanceof CliApiRefusal)) throw e;
         projectLinks.push({
@@ -828,28 +831,25 @@ export async function pushDeck(ctx: CliContext, target: string, opts: PushOption
  * The projects a NEW deck is born in, id → the name the person typed, each
  * settled before the first byte leaves: a slug through `ensure` (which makes
  * the project when only its team exists), an id by reading it.
+ *
+ * With several, every one is READ first and only the slugs nothing answered
+ * to are ensured, so a wrong id makes nothing. Two slugs that both have to be
+ * made are asked one after the other: when the second is refused, the first
+ * project stays, empty, as its team's people would have made it anyway.
  */
 async function resolveForNewDeck(ctx: CliContext, wanted: readonly string[]): Promise<Map<string, string>> {
-  const byId = new Map<string, string>();
-  const put = (id: string, ref: string) => {
-    if (!byId.has(id)) byId.set(id, ref);
-  };
-  for (const ref of wanted) {
+  const idOf = new Map<string, string>();
+  const settle = async (ref: string, idFor: () => Promise<string>): Promise<void> => {
     try {
-      if (isSlugRef(ref)) {
-        put(await ensuredProjectId(ctx, ref), ref);
-        continue;
-      }
-      await ctx.client.project(ref);
-      put(ref.toLowerCase(), ref);
+      idOf.set(ref, await idFor());
     } catch (e) {
       if (e instanceof CliApiRefusal) throw new CliApiRefusal(`--project ${ref}: ${e.message}`, e.status);
       if (!(e instanceof PlatformApiError)) throw e;
       // A key with the write scope alone cannot read a project, and the
       // commit never needed it to: the commit answers such a key.
       if (e.code === 'insufficient_scope' || e.code === 'endpoint_not_allowed') {
-        put(ref, ref);
-        continue;
+        idOf.set(ref, ref);
+        return;
       }
       // The project route's own 404 says what a read can say (no such
       // project, or not yours to read); the role and the archive are the
@@ -860,6 +860,30 @@ async function resolveForNewDeck(ctx: CliContext, wanted: readonly string[]): Pr
           : (explainDeckProjectRefusal(e, 'push') ?? e.message);
       throw new CliApiRefusal(`--project ${ref}: ${line}`, e.status);
     }
+  };
+  for (const ref of wanted) {
+    if (isSlugRef(ref)) {
+      if (wanted.length === 1) continue;
+      // A slug nothing answers to, for any reason, is `ensure`'s to settle below.
+      const there = await ctx.client.project(ref).catch((e: unknown) => {
+        if (e instanceof PlatformApiError) return null;
+        throw e;
+      });
+      if (there) idOf.set(ref, there.id);
+      continue;
+    }
+    await settle(ref, async () => {
+      await ctx.client.project(ref);
+      return ref.toLowerCase();
+    });
+  }
+  for (const ref of wanted) {
+    if (!idOf.has(ref)) await settle(ref, () => ensuredProjectId(ctx, ref));
+  }
+  const byId = new Map<string, string>();
+  for (const ref of wanted) {
+    const id = idOf.get(ref)!;
+    if (!byId.has(id)) byId.set(id, ref);
   }
   return byId;
 }

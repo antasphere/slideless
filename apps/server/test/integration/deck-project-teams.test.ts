@@ -1,9 +1,14 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import type { DbConn } from '@antasphere/chassis-db';
+import type { Logger } from '@antasphere/chassis-server/logger';
+import { bindWorkspaceProjects } from '@antasphere/chassis-server/projects';
 import { FakeHub, type FakeHubTeam, type HubUserFixture } from '@antasphere/chassis-server/testing';
 import { createDatabase, createTestApp, readJson, startPostgres, type TestApp } from './helpers.js';
 import * as sso from './sso-helpers.js';
+import { slidelessProjectTeams } from '../../src/presentations/project-teams.js';
 
 /**
  * A project of the hub reaches its decks here by itself (chassis 2.3.0,
@@ -148,12 +153,10 @@ async function pass(p: Person): Promise<void> {
 const shaOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const htmlOf = (label: string) => Buffer.from(`<!doctype html><html><body><h1>${label}</h1></body></html>`);
 
-/** Upload + commit a one-page deck, the projects named as given. */
-async function push(p: Person, title: string, projectIds?: string[]): Promise<Response> {
-  const bytes = htmlOf(title);
+async function upload(p: Person, bytes: Buffer, path: string, contentType: string): Promise<void> {
   const form = new FormData();
   form.set('sha256', shaOf(bytes));
-  form.set('file', new Blob([new Uint8Array(bytes)], { type: 'text/html' }), 'index.html');
+  form.set('file', new Blob([new Uint8Array(bytes)], { type: contentType }), path);
   // Metered on a cloud instance, so the length is declared (411 without it).
   const encoded = new Response(form);
   const multipart = await encoded.arrayBuffer();
@@ -169,6 +172,12 @@ async function push(p: Person, title: string, projectIds?: string[]): Promise<Re
     body: multipart
   });
   expect(uploaded.status).toBe(201);
+}
+
+/** Upload + commit a one-page deck, the projects named as given. */
+async function push(p: Person, title: string, projectIds?: string[]): Promise<Response> {
+  const bytes = htmlOf(title);
+  await upload(p, bytes, 'index.html', 'text/html');
   const { uploadSession } = await readJson(await call(p, 'POST', '/presentations/uploads'));
   return call(p, 'POST', `/presentations/uploads/${uploadSession.id}/commit`, {
     title,
@@ -209,6 +218,39 @@ async function homes(p: Person, deckId: string, title: string) {
 }
 const OPEN = { deck: 200, asset: 200, listed: true };
 const CLOSED = { deck: 404, asset: 404, listed: false };
+
+/** A template with data, so a document can be made from it. */
+async function dataTemplate(p: Person): Promise<string> {
+  const files = {
+    'index.html': ['text/html', '<h1>{{title}}</h1>'],
+    'AGENT.md': ['text/markdown', '---\ntype: Template\ntitle: T\n---\nx'],
+    'data.json': ['application/json', '{"title":"S"}'],
+    'schema.json': [
+      'application/json',
+      JSON.stringify({
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        version: '1',
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title']
+      })
+    ]
+  } as const;
+  const manifest = [];
+  for (const [path, [contentType, text]] of Object.entries(files)) {
+    const bytes = Buffer.from(text);
+    await upload(p, bytes, path, contentType);
+    manifest.push({ path, sha256: shaOf(bytes), sizeBytes: bytes.length, contentType });
+  }
+  const { uploadSession } = await readJson(await call(p, 'POST', '/presentations/uploads'));
+  const res = await call(p, 'POST', `/presentations/uploads/${uploadSession.id}/commit`, {
+    title: 'T',
+    entryPath: 'index.html',
+    manifest
+  });
+  expect(res.status).toBe(201);
+  return (await readJson(res)).presentation.id;
+}
 
 async function projectRow(id: string) {
   const { rows } = await app.db.pool.query(`SELECT slug, hub_team_id FROM projects WHERE id = $1`, [id]);
@@ -429,6 +471,57 @@ describe('a project is named by its slug on every deck route that takes one', ()
     await same((ref) => call(mia, 'DELETE', `/presentations/${veras.id}/projects/${ref}`), 404);
   });
 
+  it('two references in one request tell nothing either: the first refused is named, missing or unreadable', async () => {
+    const template = await dataTemplate(mia);
+    const born = {
+      push: (refs: string[]) => push(mia, 'refused', refs),
+      document: (refs: string[]) =>
+        call(mia, 'POST', `/presentations/${template}/instances`, { data: { title: 'Q' }, projectIds: refs })
+    };
+    for (const make of Object.values(born)) {
+      for (const probe of ['hidden', 'nowhere', hiddenId]) {
+        for (const refs of [
+          [probe, 'zzz-sentinel'],
+          ['bora', probe, 'zzz-sentinel']
+        ]) {
+          const refused = await answer(await make(refs));
+          expect(refused).toMatchObject({
+            status: 404,
+            body: { error: { code: 'project_not_found', details: { projectId: probe } } }
+          });
+        }
+      }
+    }
+  });
+
+  it('a push waits for an archive in flight, and is refused once it lands', async () => {
+    const { id } = await readJson(await call(olga, 'POST', '/projects', { name: 'Race', slug: 'race' }));
+    const tx = await app.db.pool.connect();
+    try {
+      await tx.query('BEGIN');
+      await tx.query('UPDATE projects SET archived_at = now() WHERE id = $1', [id]);
+      const pushing = push(olga, 'raced', ['race']);
+      // The commit is waiting on the project's row: only then does the archive land.
+      // Asked on another connection: inside a transaction this view is read once and kept.
+      await expect
+        .poll(
+          async () =>
+            (
+              await app.db.pool.query(
+                `SELECT count(*)::int AS n FROM pg_stat_activity
+                  WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%for share%'`
+              )
+            ).rows[0].n,
+          { timeout: 20_000 }
+        )
+        .toBeGreaterThan(0);
+      await tx.query('COMMIT');
+      expect((await pushing).status).toBe(404);
+    } finally {
+      tx.release();
+    }
+  });
+
   it('list, link and unlink by slug act on the project the slug names', async () => {
     const deck = await pushed(mia, 'linked later');
     expect((await call(mia, 'PUT', `/presentations/${deck.id}/projects/bora`)).status).toBe(200);
@@ -495,6 +588,8 @@ describe('the project of a slug is made on demand, for who sits in its team', ()
 
 describe('the MCP tools name a project by its slug, and make it on demand', () => {
   const VEGA = projectTeam(25, 'vega', 'Vega');
+  const LYRA = projectTeam(26, 'lyra', 'Lyra');
+  const DOCS = projectTeam(27, 'docs', 'Docs');
   let mia: Person;
   let ned: Person;
   const keys = new Map<Person, string>();
@@ -517,8 +612,8 @@ describe('the MCP tools name a project by its slug, and make it on demand', () =
   }
 
   beforeAll(async () => {
-    hub.setOrgTeams(ORG, [VEGA]);
-    mia = await signIn('mia-mcp', ORG, 'member', [VEGA]);
+    hub.setOrgTeams(ORG, [VEGA, LYRA, DOCS]);
+    mia = await signIn('mia-mcp', ORG, 'member', [VEGA, LYRA, DOCS]);
     ned = await signIn('ned-mcp', ORG, 'member', []);
     for (const p of [mia, ned]) {
       const minted = await call(p, 'POST', '/api-keys', {
@@ -541,16 +636,56 @@ describe('the MCP tools name a project by its slug, and make it on demand', () =
   });
 
   it('who is not seated is refused with the sentence, nothing uploaded and nothing made', async () => {
-    const refused = await tool(ned, 'slideless_upload_html_presentation', {
-      html: '<title>ned tries vega</title>',
-      projectIds: ['vega']
-    });
+    const html = '<title>ned tries vega</title>';
+    const refused = await tool(ned, 'slideless_upload_html_presentation', { html, projectIds: ['vega'] });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain('project_not_found');
     expect(refused.text).toContain('slideless_list_projects');
     expect(await projectsOfSlug(mia.workspaceId, 'vega')).toEqual([]);
     const { rows } = await app.db.pool.query(`SELECT 1 FROM presentations WHERE title = 'ned tries vega'`);
     expect(rows).toEqual([]);
+    const stored = await app.db.pool.query('SELECT 1 FROM files WHERE sha256 = $1', [
+      shaOf(Buffer.from(html))
+    ]);
+    expect(stored.rows).toEqual([]);
+  });
+
+  it('a wrong reference beside a slug still to be made makes nothing, whichever comes first', async () => {
+    for (const wrong of ['nowhere', '24240000-eeee-4eee-8eee-000000000099']) {
+      const refused = await tool(ned, 'slideless_upload_html_presentation', {
+        html: '<title>two</title>',
+        projectIds: [wrong, 'vega']
+      });
+      expect(refused.text).toContain(wrong);
+    }
+    const id = '24240000-eeee-4eee-8eee-000000000099';
+    const refused = await tool(mia, 'slideless_upload_html_presentation', {
+      html: '<title>two</title>',
+      projectIds: ['vega', id]
+    });
+    expect(refused.text).toContain(id);
+    expect(await projectsOfSlug(mia.workspaceId, 'vega')).toEqual([]);
+  });
+
+  it('linking makes the project of the slug when only its team exists', async () => {
+    const own = await pushed(mia, 'linked first');
+    const linked = await tool(mia, 'slideless_link_presentation_to_project', {
+      presentationId: own.id,
+      projectId: 'lyra'
+    });
+    expect(linked.isError, linked.text).toBe(false);
+    expect(linked.data.projects).toEqual([expect.objectContaining({ slug: 'lyra' })]);
+  });
+
+  it('a document makes the project of its slug, and one refused for its data makes none', async () => {
+    const templateId = await dataTemplate(mia);
+    const make = (data: Record<string, unknown>) =>
+      tool(mia, 'slideless_create_document', { templateId, data, projectIds: ['docs'] });
+    expect((await make({ title: 3 })).isError).toBe(true);
+    expect(await projectsOfSlug(mia.workspaceId, 'docs')).toEqual([]);
+    const made = await make({ title: 'Q' });
+    expect(made.isError, made.text).toBe(false);
+    expect(made.data.presentation.projects).toEqual([expect.objectContaining({ slug: 'docs' })]);
   });
 
   it('who is seated lands the deck in the project made on the spot; link, list and unlink take the slug', async () => {
@@ -624,6 +759,68 @@ describe('a project Exos stamped and that still waits for its slug', () => {
     expect(await projectRow(stampedId)).toEqual({ slug: 'legacy', hub_team_id: OLD.id });
     const deck = await pushed(mia, 'into the stamped one', ['legacy']);
     expect(deck.projects.map((p) => p.id)).toEqual([stampedId]);
+  });
+
+  it('a stamped project that was given ANOTHER slug waits for nothing', async () => {
+    const HELD = projectTeam(36, 'held', 'Held');
+    hub.setOrgTeams(ORG_STAMP, [OLD, FREE, GONE, HELD]);
+    await pass(olga);
+    const chosen = { name: 'Chosen', slug: 'chosen', metadata: stamp('held') };
+    expect((await call(olga, 'POST', '/projects', chosen)).status).toBe(201);
+    expect((await call(olga, 'POST', '/projects/ensure', { slug: 'held' })).status).toBe(201);
+  });
+
+  it('a check that cannot be read refuses its one project, says so, and the others of the pass still bind', async () => {
+    const BROKEN = projectTeam(37, 'broken', 'Broken');
+    const NEXT = projectTeam(38, 'next', 'Next');
+    // A pass judges the oldest first: the one that fails comes before the other.
+    const broken = (await readJson(await call(olga, 'POST', '/projects', { name: 'B', slug: 'broken' }))).id;
+    const next = (await readJson(await call(olga, 'POST', '/projects', { name: 'N', slug: 'next' }))).id;
+    // The teams are written in the mirror by hand, so the pass below is the first to judge them.
+    await app.db.pool.query(
+      `INSERT INTO workspace_teams (workspace_id, hub_team_id, name, slug, kind, project_key)
+       SELECT $1, t.id, t.key, 'project-' || t.key, 'project', t.key
+         FROM unnest($2::text[], $3::text[]) AS t(id, key)`,
+      [olga.workspaceId, [BROKEN.id, NEXT.id], ['broken', 'next']]
+    );
+    /** The same connection, every statement of it a real failure of the database. */
+    const failing = (conn: DbConn): DbConn =>
+      new Proxy(conn, {
+        get(target, key, receiver) {
+          if (key === 'execute') return () => target.execute(sql`SELECT 1 / 0`);
+          if (key === 'transaction')
+            return (run: (tx: DbConn) => Promise<unknown>) => target.transaction((tx) => run(failing(tx)));
+          return Reflect.get(target, key, receiver);
+        }
+      });
+    const logged: unknown[][] = [];
+    const logger = { error: (...args: unknown[]) => logged.push(args) } as unknown as Logger;
+    // Inside a caller's transaction, as when a slug write asks for the binding.
+    const report = await app.db.db.transaction((tx) =>
+      bindWorkspaceProjects(tx, olga.workspaceId, {
+        role: slidelessProjectTeams.role,
+        createOnDemand: false,
+        guard: (candidate, conn) =>
+          slidelessProjectTeams.guard(candidate, {
+            db: candidate.projectId === broken ? failing(conn) : conn,
+            getTool: () => ({ logger })
+          })
+      })
+    );
+    expect(report.refused.map((r) => r.projectId)).toEqual([broken]);
+    expect(await projectRow(broken)).toEqual({ slug: 'broken', hub_team_id: null });
+    expect(await projectRow(next)).toEqual({ slug: 'next', hub_team_id: NEXT.id });
+    const entries = await app.db.pool.query(
+      'SELECT project_id, role FROM project_teams WHERE project_id = ANY($1)',
+      [[broken, next]]
+    );
+    expect(entries.rows).toEqual([{ project_id: next, role: 'editor' }]);
+    expect(logged).toEqual([
+      [
+        expect.objectContaining({ projectId: broken, slug: 'broken', err: expect.any(Error) }),
+        expect.stringContaining('stays unbound')
+      ]
+    ]);
   });
 
   it('two projects stamped alike: the one given the slug binds, the other’s stamp does not hold it back', async () => {

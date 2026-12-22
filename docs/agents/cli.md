@@ -1106,12 +1106,16 @@ the reasons apart.
 project Exos created here the slug Exos already wrote on it
 (`metadata.exos.slug`), so that the project answers to it and opens to its project
 team. Without `--apply` it only reads, and prints for each project what would
-change and which team would become editor of it. It leaves alone, and names, a
+change and which team would become editor of it (and the role it holds there today,
+when somebody gave it another one). It leaves alone, and names, a
 project with another slug, a slug two projects claim or another project holds, a
-value that is no slug, and an archived project. `--json` is `{ workspace, applied,
+value that is no slug, and an archived project. It also leaves alone a project that
+somebody outside its project team is on, unless they own or run the workspace: they
+would read what the team puts there, so the line names them and prints the `projects
+update` command to run once you know they belong. `--json` is `{ workspace, applied,
 projects, unstamped }`, one row per stamped project with its `status` (`set`,
-`already`, `other_slug`, `collision`, `malformed`, `archived`), its `team`, its
-`conflictsWith`, and after `--apply` its `written` and `error`. A slug the
+`already`, `other_slug`, `collision`, `malformed`, `archived`,
+`outsiders`), its `team` and `teamRole`, its `conflictsWith`, its `outsiders`, and after `--apply` its `written` and `error`. A slug the
 instance refuses does not stop the others; the command then exits 1. `archive` takes a project out of the default listing
 and makes it read-only; nothing is ever deleted, and `unarchive` brings it back.
 
@@ -1159,14 +1163,17 @@ for an id) rather than an empty page.
 does not exist here yet, it makes the project when you sit in the project team of
 that slug, and the deck is its first. The two branches differ on purpose. On a **new deck** the projects ride in the commit itself: one
 transaction, and a project that does not qualify refuses the whole push, so a
-new deck is never half-placed. On an **existing deck** (the folder's
+new deck is never half-placed. The project of a slug is made last, once nothing
+else refuses the push; with two slugs that both have to be made, the first project
+stays, empty, when the second is refused. On an **existing deck** (the folder's
 `.slideless.json` names one) the version is committed first and each project is
 linked after it, one call each: the push stays a success, the summary's
 `projects:` line names what the deck is in, and a project that refused prints its
 sentence on stderr under `project <project>:` without touching the others. `--json`
 carries the same as `projectLinks`, one `{ project, projectId, linked, error? }`
 per project: `project` is what you typed, `projectId` its id (what you typed again
-when nothing resolved it). A slug and the id of one project are one link.
+when nothing resolved it). A slug and the id of one project are one link
+and one row, under the name typed first.
 
 The refusals every project verb shares read as sentences: `No such project, or it
 is not yours to read. (A project you are not a member of answers the same way:
