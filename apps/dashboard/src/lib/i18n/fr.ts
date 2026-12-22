@@ -973,7 +973,15 @@ export const fr: Record<keyof typeof en, string> = {
   'projects.slugHint':
     'Lettres minuscules, chiffres et tirets. Le nom par lequel le projet est appelé dans les commandes.',
   'projects.slugBoundHint':
-    'Ce projet est lié à son équipe sur le site du compte. Son identifiant suit celui de l’équipe.',
+    'Ce projet est lié à son équipe sur Antasphere. Son identifiant suit celui de l’équipe.',
+  'projects.slugBindsHint':
+    'Lettres minuscules, chiffres et tirets. Le nom par lequel le projet est appelé dans les commandes. Dans cet espace de travail, il lie aussi le projet à l’équipe projet de cette clé sur Antasphere, et les membres de cette équipe y ont accès aussitôt.',
+  'projects.slugRestrictedHint':
+    'Dans cet espace de travail, un identifiant donne à une équipe projet l’accès au projet. Seul un propriétaire ou un administrateur le définit.',
+  'projects.slugInvalid':
+    'Un identifiant est fait de lettres minuscules et de chiffres, en mots reliés par un seul tiret, 60 caractères au plus, et n’a jamais la forme d’un id.',
+  'projects.slugRefusedRestSaved':
+    'Le nom et la description sont enregistrés. L’identifiant ne l’est pas. {reason}',
   'projects.notFoundTitle': 'Projet introuvable',
   'projects.notFoundBody': 'Ce projet n’existe pas, ou vous n’en êtes pas membre.',
   'projects.backToProjects': 'Retour aux projets',
@@ -998,7 +1006,7 @@ export const fr: Record<keyof typeof en, string> = {
   'projects.refusedSlugRestricted':
     'Dans cet espace de travail, seul un propriétaire ou un administrateur donne un identifiant à un projet.',
   'projects.refusedManagedByHub':
-    'Ce projet est lié à son équipe sur le site du compte. Son équipe et son identifiant y sont gérés.',
+    'Ce projet est lié à son équipe sur Antasphere. Son équipe et son identifiant y sont gérés.',
   'projects.roleManager': 'Responsable',
   'projects.roleEditor': 'Éditeur',
   'projects.roleViewer': 'Lecteur',
@@ -1123,7 +1131,7 @@ export const fr: Record<keyof typeof en, string> = {
   'teams.manageTeam': 'Gérer l’équipe sur Antasphere',
   'projects.members.teamChip': 'Équipe',
   'projects.members.projectTeamChip': 'Équipe du projet',
-  'projects.members.projectTeamManaged': 'Gérée sur le site du compte',
+  'projects.members.projectTeamManaged': 'Gérée sur Antasphere',
   'projects.members.teamPeople': '{n} personnes',
   'projects.members.teamPeopleOne': '1 personne',
   'projects.members.peopleGroup': 'Personnes',

@@ -16,6 +16,14 @@
   import { projects } from '$lib/projects/client';
   import { projectCan } from '$lib/projects/can';
   import { projectRefusalKey, errorCode } from '$lib/projects/errors';
+  import {
+    saveProjectEdit,
+    slugBinds,
+    slugChange,
+    slugLock,
+    slugProblem,
+    type SlugViewer
+  } from '$lib/projects/slug';
   import type { Project } from '$lib/projects/types';
   import { projectRoleTag, stateTag } from '$lib/tags';
   import { toast } from 'svelte-sonner';
@@ -25,8 +33,10 @@
     project: Project;
     /** After any change: the page reads the project again. */
     onChanged: () => Promise<void> | void;
+    /** Who reads the page, for the slug field of the edit (`$lib/projects/slug`). */
+    slugViewer: SlugViewer;
   }
-  let { project, onChanged }: Props = $props();
+  let { project, onChanged, slugViewer }: Props = $props();
 
   const archived = $derived(project.archivedAt !== null);
 
@@ -36,37 +46,40 @@
   let name = $state('');
   let description = $state('');
   let slug = $state('');
-  // A project bound to its team on the account site: its slug follows the team's.
-  const slugLocked = $derived(project.hubTeamId !== null);
+  // Read-only for a project bound to its team (its slug follows the team's),
+  // and for a manager who may not set one in this workspace.
+  const lock = $derived(slugLock(project, slugViewer));
+  /** What is wrong with the slug, said at the field: malformed, or refused by the server. */
+  let slugError = $state<string | null>(null);
 
   function openEditDialog() {
     name = project.name;
     description = project.description ?? '';
     slug = project.slug ?? '';
+    slugError = null;
     showEditDialog = true;
   }
 
-  /**
-   * The slug half of the edit: nothing when the field is unchanged (or the
-   * project is bound, its slug read-only), `null` when a slug was emptied,
-   * the new slug otherwise.
-   */
-  function slugChange(): { slug?: string | null } {
-    const next = slug.trim();
-    if (slugLocked || next === (project.slug ?? '')) return {};
-    return { slug: next === '' ? null : next };
-  }
-
   async function submitEdit() {
+    const change = slugChange(slug, project, lock);
+    const problem = slugProblem(change);
+    slugError = problem ? t(problem) : null;
+    if (problem) return;
     editLoading = true;
     try {
-      await projects.update(project.id, {
-        name: name.trim(),
-        description: description.trim() || null,
-        ...slugChange()
-      });
-      showEditDialog = false;
-      toast.success(t('projects.savedToast'));
+      // A refused slug never costs the name and the description: they are
+      // written without it, and the dialog stays open on what the slug met.
+      const outcome = await saveProjectEdit(
+        (patch) => projects.update(project.id, patch),
+        { name: name.trim(), description: description.trim() || null },
+        change
+      );
+      if (outcome.saved === 'rest') {
+        slugError = t('projects.slugRefusedRestSaved', { reason: t(outcome.slugRefusal) });
+      } else {
+        showEditDialog = false;
+        toast.success(t('projects.savedToast'));
+      }
     } catch (e) {
       const key = projectRefusalKey(errorCode(e));
       toast.error(key ? t(key) : errorMessage(e, t('common.updateFailed')));
@@ -74,6 +87,8 @@
       editLoading = false;
       // on a refusal too: a 409 means it was archived elsewhere meanwhile
       await onChanged();
+      // bound since the page was read: the field shows the slug its team gave it
+      if (lock !== null) slug = project.slug ?? '';
     }
   }
 
@@ -168,7 +183,15 @@
   onSubmit={() => void submitEdit()}
   loading={editLoading}
 >
-  <ProjectFields bind:name bind:description bind:slug {slugLocked} idPrefix="project-edit" />
+  <ProjectFields
+    bind:name
+    bind:description
+    bind:slug
+    slugLock={lock}
+    slugBinds={slugBinds(slugViewer)}
+    {slugError}
+    idPrefix="project-edit"
+  />
 </FormDialog>
 
 <ConfirmDialog

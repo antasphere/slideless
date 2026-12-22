@@ -45,6 +45,10 @@ northwind`), and a manager changes it. In a workspace managed by an Antasphere a
 owner or an admin writes a slug by hand (`403 slug_restricted`), because there a slug opens the
 project to a team: the next section.
 
+In the console the slug is a field of the project's **Edit** dialog, read-only for whoever may not
+write one, with the reason. A slug that is refused does not cost the rest of the edit: the name and
+the description are saved, and the dialog stays open on what the slug was refused for.
+
 ## A project of your organization reaches its people by itself
 
 On an Antasphere account site, a project of the organization has a team of its own, its **project
