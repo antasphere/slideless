@@ -229,13 +229,18 @@ describe('slideless CLI against a live instance', () => {
     );
     expect(pushed.code).toBe(0);
     const parsed = JSON.parse(pushed.out) as {
-      presentation: { id: string; projects: Array<{ id: string; name: string; isBrand: boolean }> };
-      projectLinks: Array<{ projectId: string; linked: boolean }>;
+      presentation: {
+        id: string;
+        projects: Array<{ id: string; name: string; slug: string | null; isBrand: boolean }>;
+      };
+      projectLinks: Array<{ project: string; projectId: string; linked: boolean }>;
     };
     const linkedId = parsed.presentation.id;
     // The commit carried it: the deck comes back already in the project.
-    expect(parsed.presentation.projects).toEqual([{ id: project, name: 'CLI Atlas', isBrand: false }]);
-    expect(parsed.projectLinks).toEqual([{ projectId: project, linked: true }]);
+    expect(parsed.presentation.projects).toEqual([
+      { id: project, name: 'CLI Atlas', slug: null, isBrand: false }
+    ]);
+    expect(parsed.projectLinks).toEqual([{ project, projectId: project, linked: true }]);
 
     // The viewer now reads the deck, and ONLY through the project.
     const seen = await cli(['get', linkedId], memberKey);
@@ -260,8 +265,26 @@ describe('slideless CLI against a live instance', () => {
     expect(refused.code).toBe(1);
     expect(refused.err).toContain('No such deck, or it is not yours to read.');
 
+    // Given a slug, the project is called by it (PRDCT-6938): the same
+    // listing for its viewer, and a new deck pushed straight into it.
+    expect((await cli(['projects', 'update', project, '--slug', 'cli-atlas'], writeKey)).code).toBe(0);
+    const bySlug = await cli(['list', '--project', 'cli-atlas', '--json'], memberKey);
+    expect(
+      (JSON.parse(bySlug.out) as { presentations: Array<{ id: string }> }).presentations.map((p) => p.id)
+    ).toEqual([linkedId]);
+    const slugDir = await mkdtemp(join(tmpdir(), 'cli-project-'));
+    await writeFile(join(slugDir, 'index.html'), '<!doctype html><html><body>by slug</body></html>');
+    const slugPush = await cli(
+      ['push', slugDir, '--title', 'By its slug', '--project', 'cli-atlas', '--json'],
+      writeKey
+    );
+    expect(slugPush.code).toBe(0);
+    expect((JSON.parse(slugPush.out) as typeof parsed).projectLinks).toEqual([
+      { project: 'cli-atlas', projectId: project, linked: true }
+    ]);
+
     // The owner takes the deck back out, and the viewer loses it again.
-    const unlinkedNow = await cli(['projects', 'unlink', project, linkedId], writeKey);
+    const unlinkedNow = await cli(['projects', 'unlink', 'cli-atlas', linkedId], writeKey);
     expect(unlinkedNow.code).toBe(0);
     expect(unlinkedNow.out).toContain('is in no project');
     const gone = await cli(['get', linkedId], memberKey);
