@@ -246,7 +246,9 @@ describe('projectIds on an upload: an editor lands a deck the project’s viewer
   it('the editor’s upload is linked in the same commit, and the payload names the project', async () => {
     const result = await uploadHtml('editor', 'Pushed into the project', { projectIds: [project] });
     expect(result.isError, result.text).toBe(false);
-    expect(result.data.presentation.projects).toEqual([{ id: project, name: PROJECT_NAME, isBrand: false }]);
+    expect(result.data.presentation.projects).toEqual([
+      { id: project, name: PROJECT_NAME, slug: null, isBrand: false }
+    ]);
     deckId = result.data.presentation.id;
   });
 
@@ -257,7 +259,7 @@ describe('projectIds on an upload: an editor lands a deck the project’s viewer
     expect(idsOf(unfiltered)).toContain(deckId);
 
     const deck = await ok('viewer', 'slideless_get_presentation', { presentationId: deckId });
-    expect(deck.projects).toEqual([{ id: project, name: PROJECT_NAME, isBrand: false }]);
+    expect(deck.projects).toEqual([{ id: project, name: PROJECT_NAME, slug: null, isBrand: false }]);
     const download = await ok('viewer', 'slideless_download_version', { presentationId: deckId });
     expect(download.files[0].content).toContain('Pushed into the project');
   });
@@ -354,7 +356,7 @@ describe('link and unlink: the deck administrator with editor on the project; th
       presentationId: deckId,
       projectId: project
     });
-    expect(linked.projects).toEqual([{ id: project, name: PROJECT_NAME, isBrand: false }]);
+    expect(linked.projects).toEqual([{ id: project, name: PROJECT_NAME, slug: null, isBrand: false }]);
     // Linking twice is the same answer.
     const again = await ok('author', 'slideless_link_presentation_to_project', {
       presentationId: deckId,
@@ -505,7 +507,7 @@ describe('the project’s brand: set and cleared by a manager, read first by the
     // The listing shows the flag too.
     const listed = await ok('viewer', 'slideless_list_references', { type: 'brand', projectId: project });
     expect(listed.presentations.find((p: { id: string }) => p.id === brandId).projects).toEqual([
-      { id: project, name: PROJECT_NAME, isBrand: true }
+      { id: project, name: PROJECT_NAME, slug: null, isBrand: true }
     ]);
   });
 
@@ -552,7 +554,7 @@ describe('the project’s brand: set and cleared by a manager, read first by the
     expect(fallback.note).toBe('This project has no brand of its own, so this is the workspace default.');
     // The deck and its link stay.
     const brand = await ok('viewer', 'slideless_get_presentation', { presentationId: brandId });
-    expect(brand.projects).toEqual([{ id: project, name: PROJECT_NAME, isBrand: false }]);
+    expect(brand.projects).toEqual([{ id: project, name: PROJECT_NAME, slug: null, isBrand: false }]);
   });
 
   it('a brand that is not linked to the project answers not_linked on set', async () => {

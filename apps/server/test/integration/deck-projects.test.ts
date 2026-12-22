@@ -274,7 +274,9 @@ describe('linking a deck to a project: the deck administrator’s act, with edit
   it('the author links the deck, and the payload names the project; linking twice is the same 200', async () => {
     const res = await send('PUT', `/presentations/${deck}/projects/${project}`, 'author');
     expect(res.status).toBe(200);
-    expect((await readJson(res)).projects).toEqual([{ id: project, name: 'Autumn launch', isBrand: false }]);
+    expect((await readJson(res)).projects).toEqual([
+      { id: project, name: 'Autumn launch', slug: null, isBrand: false }
+    ]);
     expect((await send('PUT', `/presentations/${deck}/projects/${project}`, 'author')).status).toBe(200);
     const { rows } = await app.db.pool.query(
       'SELECT 1 FROM presentation_projects WHERE presentation_id = $1',
@@ -629,7 +631,7 @@ describe('projectIds on a push: an editor lands a deck the project’s viewers r
       projectIds: [project]
     });
     const body = await readJson(await send('GET', `/presentations/${id}`, 'viewer'));
-    expect(body.projects).toEqual([{ id: project, name: 'Autumn launch', isBrand: false }]);
+    expect(body.projects).toEqual([{ id: project, name: 'Autumn launch', slug: null, isBrand: false }]);
     expect(await listIds('viewer', `?project=${project}`)).toContain(id);
   });
 
@@ -764,7 +766,9 @@ describe('the project’s brand: a brand reference linked to the project, one pe
     expect(res.status).toBe(201);
     const body = await readJson(res);
     expect(body.version.referenceWarning).toContain('no longer the brand of the project');
-    expect(body.presentation.projects).toEqual([{ id: project, name: 'Autumn launch', isBrand: false }]);
+    expect(body.presentation.projects).toEqual([
+      { id: project, name: 'Autumn launch', slug: null, isBrand: false }
+    ]);
     expect(await readJson(await send('GET', `/projects/${project}/brand`, 'viewer'))).toEqual({
       brand: null
     });

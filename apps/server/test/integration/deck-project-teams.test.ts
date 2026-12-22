@@ -493,6 +493,87 @@ describe('the project of a slug is made on demand, for who sits in its team', ()
   });
 });
 
+describe('the MCP tools name a project by its slug, and make it on demand', () => {
+  const VEGA = projectTeam(25, 'vega', 'Vega');
+  let mia: Person;
+  let ned: Person;
+  const keys = new Map<Person, string>();
+
+  async function tool(p: Person, name: string, args: Record<string, unknown>) {
+    const res = await app.app.request('/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'x-forwarded-for': sso.nextIp(),
+        authorization: `Bearer ${keys.get(p)!}`
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+    });
+    expect(res.status).toBe(200);
+    const { result } = await readJson(res);
+    const text = result.content[0].text as string;
+    return { isError: result.isError === true, text, data: result.isError ? null : JSON.parse(text) };
+  }
+
+  beforeAll(async () => {
+    hub.setOrgTeams(ORG, [VEGA]);
+    mia = await signIn('mia-mcp', ORG, 'member', [VEGA]);
+    ned = await signIn('ned-mcp', ORG, 'member', []);
+    for (const p of [mia, ned]) {
+      const minted = await call(p, 'POST', '/api-keys', {
+        name: 'mcp',
+        scopes: ['presentations:read', 'presentations:write']
+      });
+      expect(minted.status).toBe(201);
+      keys.set(p, (await readJson(minted)).key);
+    }
+  });
+
+  it('linking a deck that is not the caller’s makes no project: the deck answers first', async () => {
+    const neds = await pushed(ned, 'ned’s deck');
+    const refused = await tool(mia, 'slideless_link_presentation_to_project', {
+      presentationId: neds.id,
+      projectId: 'vega'
+    });
+    expect(refused.isError).toBe(true);
+    expect(await projectsOfSlug(mia.workspaceId, 'vega')).toEqual([]);
+  });
+
+  it('who is not seated is refused with the sentence, nothing uploaded and nothing made', async () => {
+    const refused = await tool(ned, 'slideless_upload_html_presentation', {
+      html: '<title>ned tries vega</title>',
+      projectIds: ['vega']
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('project_not_found');
+    expect(refused.text).toContain('slideless_list_projects');
+    expect(await projectsOfSlug(mia.workspaceId, 'vega')).toEqual([]);
+    const { rows } = await app.db.pool.query(`SELECT 1 FROM presentations WHERE title = 'ned tries vega'`);
+    expect(rows).toEqual([]);
+  });
+
+  it('who is seated lands the deck in the project made on the spot; link, list and unlink take the slug', async () => {
+    const up = await tool(mia, 'slideless_upload_html_presentation', {
+      html: '<title>through mcp</title>',
+      projectIds: ['vega']
+    });
+    expect(up.text).not.toContain('Next:');
+    expect(up.data.presentation.projects).toEqual([
+      { id: (await projectsOfSlug(mia.workspaceId, 'vega'))[0], name: 'Vega', slug: 'vega', isBrand: false }
+    ]);
+    const own = await pushed(mia, 'linked through mcp');
+    const args = { presentationId: own.id, projectId: 'vega' };
+    expect((await tool(mia, 'slideless_link_presentation_to_project', args)).data.projects).toHaveLength(1);
+    const listed = await tool(mia, 'slideless_list_presentations', { projectId: 'vega' });
+    expect(listed.data.presentations.map((d: { id: string }) => d.id)).toContain(own.id);
+    expect((await tool(mia, 'slideless_get_project_brand', { projectId: 'vega' })).data).toEqual({
+      brand: null
+    });
+    expect((await tool(mia, 'slideless_unlink_presentation_from_project', args)).data.projects).toEqual([]);
+  });
+});
+
 describe('a project Exos stamped and that still waits for its slug', () => {
   const OLD = projectTeam(30, 'legacy', 'Legacy');
   const FREE = projectTeam(31, 'free', 'Free');

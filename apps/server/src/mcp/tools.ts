@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { isUuidShaped, projectRefSchema } from '@antasphere/chassis-contract';
 import {
   badgePositionSchema,
   deckMasterUrl,
@@ -238,6 +239,9 @@ async function pushInlineDeck(
     contentType: f.contentType
   }));
 
+  // The projects first: a wrong one costs no upload.
+  const projects = opts.presentationId ? [] : await settledProjects(c, opts.projectIds);
+
   // Step 1 — precheck: which blobs does the workspace still miss?
   const { missing } = (await callApi(c, '/api/v1/presentations/precheck', {
     method: 'POST',
@@ -317,7 +321,7 @@ async function pushInlineDeck(
           manifest,
           // The link rides in the commit, so a refused project (not yours to
           // link into, or archived) refuses the whole upload and creates nothing.
-          ...(opts.projectIds?.length ? { projectIds: opts.projectIds } : {})
+          ...(projects.length ? { projectIds: projects } : {})
         })
       }
     );
@@ -333,6 +337,67 @@ async function pushInlineDeck(
     uploadedBlobs: queue.length,
     deduplicatedBlobs: files.length - queue.length
   });
+}
+
+// ── Projects named by slug (chassis 2.3.0, PRDCT-6938) ──────────────────────
+
+/** Said wherever a deck is PUT in a project: the one case where naming a project makes it. */
+const ON_DEMAND =
+  'A slug whose project does not exist here yet is created on the spot when it is the slug of a ' +
+  'project team you belong to on the Antasphere account site.';
+
+/**
+ * The id of the project a slug names, through the API's own `ensure`: the
+ * project as it is, or made now from its team for a caller who sits in it. A
+ * slug that names nothing for this caller answers the deck side's own
+ * `project_not_found`, whose hint says where to look.
+ */
+async function ensuredProject(c: McpToolContext, slug: string): Promise<string> {
+  try {
+    const { project } = (await callApi(c, '/api/v1/projects/ensure', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug })
+    })) as { project: { id: string } };
+    return project.id;
+  } catch (e) {
+    if (e instanceof ApiToolError && e.code === 'not_found') {
+      throw new ApiToolError(
+        e.status,
+        'project_not_found',
+        `No project "${slug}" for this credential`,
+        undefined
+      );
+    }
+    throw e;
+  }
+}
+
+/** The projects of a NEW deck as ids, each slug settled before anything is uploaded. */
+async function settledProjects(c: McpToolContext, refs: readonly string[] | undefined): Promise<string[]> {
+  const ids = new Set<string>();
+  for (const ref of refs ?? []) ids.add(isUuidShaped(ref) ? ref : await ensuredProject(c, ref));
+  return [...ids];
+}
+
+/**
+ * Link a deck by the reference given. The link is asked FIRST, so the deck's
+ * own refusals come before anything is made for it; only a slug that names
+ * nothing the caller reads goes through `ensure`, and the link is asked again.
+ */
+async function linkOnDemand(c: McpToolContext, presentationId: string, ref: string): Promise<unknown> {
+  const link = (project: string) =>
+    callApi(
+      c,
+      `/api/v1/presentations/${encodeURIComponent(presentationId)}/projects/${encodeURIComponent(project)}`,
+      { method: 'PUT' }
+    );
+  try {
+    return await link(ref);
+  } catch (e) {
+    if (isUuidShaped(ref) || !(e instanceof ApiToolError) || e.code !== 'project_not_found') throw e;
+  }
+  return link(await ensuredProject(c, ref));
 }
 
 // ── Registration ─────────────────────────────────────────────────────────────
@@ -383,25 +448,26 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
     .max(100)
     .optional()
     .describe('Page size (server max 100). Default 50.');
-  // A project is named by its opaque id, never by its name (the chassis'
-  // projects.ts): a project the caller cannot read answers not found, so
-  // being refused is not proof that it exists.
-  const projectIdInput = z
-    .uuid()
-    .describe('The project id, from the project list or the create answer (never the project name).');
-  const projectFilterInput = z
-    .uuid()
+  // A project is named by its slug or its id, never by its name: two projects
+  // may share a name. One the caller cannot read answers not found, so being
+  // refused is not proof that it exists. The argument keeps the name
+  // `projectId`, which is what every connected agent already sends.
+  const PROJECT_REF_HINT = 'the project’s slug (like `acme`) or its id, never its display name';
+  const projectIdInput = projectRefSchema.describe(
+    `Which project: ${PROJECT_REF_HINT}. The project list shows both.`
+  );
+  const projectFilterInput = projectRefSchema
     .optional()
     .describe(
-      'Only the decks linked to this project (the project id, never its name). A project you ' +
-        'cannot read answers not found.'
+      `Only the decks linked to this project: ${PROJECT_REF_HINT}. A project you cannot read answers ` +
+        'not found.'
     );
   const projectIdsInput = presentationProjectIdsSchema
     .optional()
     .describe(
-      `Project ids to link the NEW deck to in the same commit (at most ${PRESENTATION_PROJECT_IDS_MAX}). ` +
-        'You must be an editor or manager of each and none may be archived, else the whole upload ' +
-        'is refused and nothing is created.'
+      `Projects to link the NEW deck to in the same commit (at most ${PRESENTATION_PROJECT_IDS_MAX}), each by ` +
+        'its slug or its id. You must be an editor or manager of each and none may be archived, else the ' +
+        `whole upload is refused and no deck is created. ${ON_DEMAND}`
     );
 
   // Identity: `slideless_whoami` is registered by the chassis (`<toolPrefix>whoami`,
@@ -419,7 +485,7 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
         'linked to one project (a project you cannot read answers not found). ORDINARY decks ' +
         'only: references (brands, templates) are listed by slideless_list_references. Returns ' +
         '{ presentations: [...], nextCursor }, each deck carrying projects: [{ id, name, ' +
-        'isBrand }] (only the projects you can read); when nextCursor is non-null, call again ' +
+        'slug, isBrand }] (only the projects you can read); when nextCursor is non-null, call again ' +
         'with cursor set to it.',
       inputSchema: {
         workspace: workspaceInput,
@@ -445,7 +511,7 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
         'currentVersion, entryPath, hasAgentDoc (whether the bundle ships an AGENT.md briefing — ' +
         'read it with slideless_get_agent_doc), hasDownloads (whether the current version carries ' +
         'attachments under downloads/ — list them with slideless_get_version), projects ' +
-        '([{ id, name, isBrand }] — only the ones you can read), owner, timestamps. ' +
+        '([{ id, name, slug, isBrand }] — only the ones you can read), owner, timestamps. ' +
         'Answers not_found for decks this credential cannot read.',
       inputSchema: { workspace: workspaceInput, presentationId: deckIdInput },
       annotations: { readOnlyHint: true }
@@ -661,11 +727,10 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
       inputSchema: {
         workspace: workspaceInput,
         type: referenceTypeSchema.describe('Which default to look up: `brand` or `template`.'),
-        projectId: z
-          .uuid()
+        projectId: projectRefSchema
           .optional()
           .describe(
-            'The project the deck is for (its id, never its name): answers that project’s brand ' +
+            'The project the deck is for (its slug or its id, never its display name): answers that project’s brand ' +
               'when it has one, else the workspace default. Type `brand` only.'
           )
       },
@@ -772,14 +837,16 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
         projectIds: presentationProjectIdsSchema
           .optional()
           .describe(
-            `Project ids to link the new document to (at most ${PRESENTATION_PROJECT_IDS_MAX}). You ` +
-              'must be an editor or manager of each and none may be archived, else nothing is created.'
+            `Projects to link the new document to (at most ${PRESENTATION_PROJECT_IDS_MAX}), each by its slug ` +
+              'or its id. You must be an editor or manager of each and none may be archived, else no ' +
+              `document is created. ${ON_DEMAND}`
           )
       }
     },
     async ({ workspace, templateId, data, title, projectIds }) =>
-      write(workspace, async (c) =>
-        jsonText(
+      write(workspace, async (c) => {
+        const projects = await settledProjects(c, projectIds);
+        return jsonText(
           await withDataIssues(
             callApi(c, `/api/v1/presentations/${encodeURIComponent(templateId)}/instances`, {
               method: 'POST',
@@ -787,12 +854,12 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
               body: JSON.stringify({
                 data,
                 ...(title !== undefined ? { title } : {}),
-                ...(projectIds?.length ? { projectIds } : {})
+                ...(projects.length ? { projectIds: projects } : {})
               })
             })
           )
-        )
-      )
+        );
+      })
   );
 
   server.registerTool(
@@ -1133,19 +1200,12 @@ export function registerSlidelessTools(server: McpServer, ctx: McpToolContext): 
         'workspace admin) may link, with the editor or manager role on the project; linking twice ' +
         'is the same answer. Returns the deck, with the project among its projects. A deck or a ' +
         'project you cannot read answers not found; below editor on the project is refused; an ' +
-        'archived project is refused until brought back. Always confirm with the user before calling.',
+        `archived project is refused until brought back. ${ON_DEMAND} ` +
+        'Always confirm with the user before calling.',
       inputSchema: { workspace: workspaceInput, presentationId: deckIdInput, projectId: projectIdInput }
     },
     async ({ workspace, presentationId, projectId }) =>
-      write(workspace, async (c) =>
-        jsonText(
-          await callApi(
-            c,
-            `/api/v1/presentations/${encodeURIComponent(presentationId)}/projects/${encodeURIComponent(projectId)}`,
-            { method: 'PUT' }
-          )
-        )
-      )
+      write(workspace, async (c) => jsonText(await linkOnDemand(c, presentationId, projectId)))
   );
 
   server.registerTool(

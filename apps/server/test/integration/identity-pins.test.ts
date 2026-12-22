@@ -176,14 +176,14 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'linked to one project (a project you cannot read answers not found). ORDINARY decks ' +
     'only: references (brands, templates) are listed by slideless_list_references. Returns ' +
     '{ presentations: [...], nextCursor }, each deck carrying projects: [{ id, name, ' +
-    'isBrand }] (only the projects you can read); when nextCursor is non-null, call again ' +
+    'slug, isBrand }] (only the projects you can read); when nextCursor is non-null, call again ' +
     'with cursor set to it.',
   slideless_get_presentation:
     'One presentation by id: title, kind, metadata (the owner-defined JSON object), ' +
     'currentVersion, entryPath, hasAgentDoc (whether the bundle ships an AGENT.md briefing — ' +
     'read it with slideless_get_agent_doc), hasDownloads (whether the current version ' +
     'carries attachments under downloads/ — list them with slideless_get_version), projects ' +
-    '([{ id, name, isBrand }] — only the ones you can read), owner, timestamps. Answers ' +
+    '([{ id, name, slug, isBrand }] — only the ones you can read), owner, timestamps. Answers ' +
     'not_found for decks this credential cannot read.',
   slideless_list_versions:
     "A deck's immutable version history, newest first (metadata only — file lists come from " +
