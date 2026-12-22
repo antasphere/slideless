@@ -31,6 +31,7 @@ const ORG = '24240000-aaaa-4bbb-8ccc-000000000001';
 const ORG_OLD = '24240000-aaaa-4bbb-8ccc-000000000002';
 const ORG_STAMP = '24240000-aaaa-4bbb-8ccc-000000000003';
 const ORG_LIVE = '24240000-aaaa-4bbb-8ccc-000000000004';
+const ORG_RELEASE = '24240000-aaaa-4bbb-8ccc-000000000005';
 
 const teamId = (n: number) => `24240000-dddd-4eee-8fff-${String(n).padStart(12, '0')}`;
 const projectTeam = (n: number, key: string, name = key.toUpperCase()): FakeHubTeam => ({
@@ -847,6 +848,56 @@ describe('a project Exos stamped and that still waits for its slug', () => {
     });
     expect(res.status).toBe(201);
     expect(await readJson(res)).toMatchObject({ slug: 'fresh', hubTeamId: NEW.id });
+  });
+});
+
+describe('a project released from its team (chassis 2.3.0)', () => {
+  const KEPT = projectTeam(60, 'kept', 'Kept');
+  const MARKED = projectTeam(61, 'marked', 'Marked');
+  let olga: Person;
+  let mia: Person;
+
+  beforeAll(async () => {
+    hub.setOrgTeams(ORG_RELEASE, [KEPT, MARKED]);
+    olga = await signIn('olga-release', ORG_RELEASE, 'owner');
+    mia = await signIn('mia-release', ORG_RELEASE, 'member', [KEPT, MARKED]);
+  });
+
+  async function released(slug: string, metadata = {}) {
+    const body = { name: slug, slug, metadata };
+    const { id } = await readJson(await call(olga, 'POST', '/projects', body));
+    const theirs = await pushed(olga, `olga’s in ${slug}`, [slug]);
+    const own = await pushed(mia, `mia’s in ${slug}`, [slug]);
+    expect(await homes(mia, theirs.id, `olga’s in ${slug}`)).toEqual(OPEN);
+    expect((await call(mia, 'POST', `/projects/${slug}/release`)).status).toBe(403);
+    expect((await call(olga, 'POST', `/projects/${slug}/release`)).status).toBe(200);
+    expect(await projectRow(id)).toEqual({ slug: null, hub_team_id: null });
+    // The decks stay in it: the team's people lose the others' and keep their own.
+    expect(await homes(mia, theirs.id, `olga’s in ${slug}`)).toEqual(CLOSED);
+    expect((await call(mia, 'GET', `/presentations/${own.id}`)).status).toBe(200);
+    const { presentations } = await readJson(await call(olga, 'GET', `/presentations?project=${id}`));
+    expect(presentations).toHaveLength(2);
+    return id;
+  }
+
+  it('its decks stay and close to the team, whose next push to the slug makes a new, empty project', async () => {
+    const id = await released('kept');
+    const ensured = await call(mia, 'POST', '/projects/ensure', { slug: 'kept' });
+    expect(ensured.status).toBe(201);
+    expect((await readJson(ensured)).project.id).not.toBe(id);
+    expect((await call(olga, 'PATCH', `/projects/${id}`, { slug: 'kept' })).status).toBe(409);
+  });
+
+  it('one that carries Exos’s mark is not doubled, and its slug binds it again', async () => {
+    const id = await released('marked', { exos: { slug: 'marked' } });
+    expect((await call(mia, 'POST', '/projects/ensure', { slug: 'marked' })).status).toBe(404);
+    expect(await projectsOfSlug(olga.workspaceId, 'marked')).toEqual([]);
+    expect((await call(olga, 'PATCH', `/projects/${id}`, { slug: 'marked' })).status).toBe(200);
+    expect(await projectRow(id)).toEqual({ slug: 'marked', hub_team_id: MARKED.id });
+    // The mark taken away, a release is for good: the team gets a project of its own.
+    expect((await call(olga, 'POST', `/projects/${id}/release`)).status).toBe(200);
+    expect((await call(olga, 'PATCH', `/projects/${id}`, { metadata: {} })).status).toBe(200);
+    expect((await call(mia, 'POST', '/projects/ensure', { slug: 'marked' })).status).toBe(201);
   });
 });
 

@@ -16,7 +16,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@antasphere/chassis-contract": "2.3.0-rc.2",
+    "@antasphere/chassis-contract": "2.3.0",
     "@slideless/contract": "workspace:*",
     "@slideless/sdk": "workspace:*",
     "better-auth": "1.6.22"

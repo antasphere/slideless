@@ -1056,6 +1056,8 @@ slideless projects slugs-from-exos --apply       # …and write it (owner or adm
 slideless projects update <project> --metadata '{"client":"acme"}'
 slideless projects archive <project>             # read-only, out of the default list. Never deleted
 slideless projects unarchive <project>           # …and writable again
+slideless projects release <project>             # says which team would lose its way in; changes nothing
+slideless projects release <project> --yes       # release a project from its team (workspace owner or admin)
 slideless projects members list <project>
 slideless projects members add <project> ada@acme.co --role editor
 slideless projects members add <project> <userId> --role manager
@@ -1101,6 +1103,19 @@ someone who sits in that team or runs the workspace. `push`, `document create` a
 `projects link` run it on their own when they are given a slug, so you rarely need
 it. When there is nothing for you it says so in one sentence that does not tell
 the reasons apart.
+
+**`projects release <project>`** takes one project back from its team on the
+Antasphere account site, for an owner or an admin of the workspace. Without `--yes` it
+changes nothing: it names the team, how many people it has and the role it holds.
+With `--yes` the team's entry goes and the project's slug is cleared, so nothing binds
+it again; the project, its decks and everyone on it in their own name stay. The next
+push to that slug by somebody of the team makes a **new, empty** project, and that one
+is the team's from then on: giving the first one its slug back is then refused, and the
+refusal names the project that holds it. A project Exos made and marked is the
+exception: while its mark is there no second project is made, and `projects
+slugs-from-exos` offers it its slug again, which binds it again. Take the mark away
+(`projects update <project> --metadata '{}'`) to release it for good. See
+[Take a project back from its team](../concepts/projects.md#take-a-project-back-from-its-team).
 
 **`projects slugs-from-exos`** is for an owner or an admin, once: it gives each
 project Exos created here the slug Exos already wrote on it

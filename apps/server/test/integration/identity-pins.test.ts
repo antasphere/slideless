@@ -156,10 +156,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'tools. Returns { teams: [{ id, slug, name, kind, projectKey, membersCount, isMember, ' +
     'hubTeamId, createdAt, updatedAt }], nextCursor } — `isMember` says whether YOU are in the ' +
     'team, and `hubTeamId` is set when the team comes from the Antasphere account site. `kind` is ' +
-    '"project" for the team of one project, whose slug is `projectKey`: the project of that slug ' +
-    'here is bound to it by the server, with nothing to add. Pass a team `id` as `teamId` to ' +
-    'slideless_list_team_members or slideless_add_project_member. When nextCursor is non-null, ' +
-    'call again with cursor set to it.',
+    '"project" for the team of one project, whose slug is `projectKey`; a project here that is ' +
+    'bound to such a team carries the team’s `hubTeamId` as its own `hubTeamId`. Pass a team `id` ' +
+    'as `teamId` to slideless_list_team_members or slideless_add_project_member. When nextCursor ' +
+    'is non-null, call again with cursor set to it.',
   // The webhook tools (PRDCT-3482), the chassis's, between the team reads and the deck set.
   slideless_webhook_events:
     'The event catalog of this instance: every event type it delivers to webhooks. A webhook is a URL an organization registers to be told, by a signed HTTP POST, when something happens (for example `thing.created`). Returns { subjects: [{ key, field, description }], events: [{ type, description, subjects, schema }] } — `subjects` are what an event is about (the key a filter uses, and the field of the envelope’s `subjects` its value is written under: one id or a list of ids), `schema` is the JSON Schema of the event’s `data`. Each entry of `events` is an exact event type (`thing.created`), a family (`thing.*`) or everything (`*`). Read this before slideless_create_webhook. Every member may read it.',

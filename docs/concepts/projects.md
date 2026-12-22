@@ -78,6 +78,29 @@ who only needs to read is added as a viewer.
 A workspace no account site manages (a self-hosted instance, say) has the slugs and none of the rest:
 its projects open to the people and teams you add.
 
+### Take a project back from its team
+
+An owner or an admin of the workspace releases one project from its team, when it should not be open
+to that team any more:
+
+```bash
+slideless projects release northwind         # which team would lose its way in; changes nothing
+slideless projects release northwind --yes
+```
+
+The team's entry on the project goes and the slug is cleared. The project, its decks and everyone who
+is on it in their own name stay; the team's people keep only the decks they own, were invited to, or
+reach by their own place on the project. The API call is `POST /api/v1/projects/{id}/release`.
+
+The release closes this project, not the team's name. The next push to `northwind` by somebody of the
+team makes a **new, empty** project, and that one is the team's from then on. To keep a team out for
+good, close it or rename it at the account site.
+
+A project Exos made carries Exos's mark, and the mark changes this: Slideless makes no second project
+beside a marked one, so a push to the slug is refused, and the command of the next section offers the
+project its slug again, which gives it back to the team. To release such a project for good, take its
+mark away: `slideless projects update <project id> --metadata '{}'`.
+
 ### Projects that existed before the slugs
 
 A project made before Slideless had slugs has none, so it answers to its id and no project team
@@ -262,6 +285,7 @@ not something a colleague can probe. The same rule the decks follow ([Decks](art
 | `PATCH /api/v1/projects/{id}`                   | Rename it, change its description or its slug                        |
 | `POST /api/v1/projects/{id}/archive`            | Archive it                                                           |
 | `POST /api/v1/projects/{id}/unarchive`          | Bring it back                                                        |
+| `POST /api/v1/projects/{id}/release`            | Take it back from its project team (workspace owner or admin)        |
 | `GET /api/v1/projects/{id}/members`             | The roster                                                           |
 | `POST /api/v1/projects/{id}/members`            | Add a workspace member or a team, with a role                        |
 | `PATCH /api/v1/projects/{id}/members/{userId}`  | Change a member's role                                               |
@@ -290,6 +314,7 @@ no scope of their own for projects, because a project is a way of reading and wr
 | `403 guest_target`              | The person named is a per-deck guest                                                                 |
 | `403 slug_restricted`           | Only an owner or an admin writes a slug by hand in a workspace an account site manages               |
 | `403 managed_by_hub`            | The entry of the project's own team, or the slug that follows it, is managed at the account site     |
+| `409 project_not_bound`         | On a release: the project belongs to no team                                                         |
 | `409 slug_taken`                | Another project of the workspace has that slug                                                       |
 | `409 project_archived`          | The project is archived; unarchive it first                                                          |
 | `409 already_member`            | That person or team is already in the project                                                        |

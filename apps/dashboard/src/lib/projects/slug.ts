@@ -8,7 +8,10 @@ import type { Project } from './types';
  * the edit sends, and what a refusal of the slug does to the rest of the edit.
  * The dashboard's reading of the server's rules, never the rules themselves:
  * the server answers 403 `managed_by_hub` and 403 `slug_restricted` whatever
- * this file says.
+ * this file says. In one place the dashboard is stricter than the server: a
+ * manager who is neither owner nor admin gets the whole field read-only,
+ * where the server would let them CLEAR the slug of a project bound to
+ * nothing (the CLI's `--clear-slug` does it).
  */
 
 /** Who is looking at the field, and in which workspace of which tool. */
