@@ -113,7 +113,8 @@ O_NOFOLLOW, 0o644)` + an explicit `fchmod` is the shape; the parent
 - **The standalone `@better-auth/cli` version line (1.4.x) differs from
   better-auth (1.6.x)**, its bin is `better-auth`, and it vendors its own
   better-auth — so pnpm overrides for `@better-auth/core` must be scoped to
-  the 1.6.15 parents or they poison the CLI's tree.
+  the 1.6.15 parents or they poison the CLI's tree. _Ended with 1.7:_ the generator is the npm
+  package `auth`, at better-auth's own version, and those overrides are gone.
 - **Drift-diff normalization needs the repo prettier config passed
   explicitly** — a temp file outside the repo gets prettier defaults and the
   diff false-positives.
@@ -726,7 +727,7 @@ secret>` and harvested what visitors typed, straight through the official
   both `JWKSNoMatchingKey` and `JWSSignatureVerificationFailed`; keep both
   arms on any Better Auth / jose bump.
 - **better-auth's OAuth state is a double-submit pair**: the DB-stored state
-  PLUS a signed `state` cookie set at `/sign-in/oauth2`; a callback without
+  PLUS a signed `state` cookie set at the start (`/sign-in/social` since 1.7); a callback without
   the cookie fails `state_mismatch`. Integration tests must carry the
   sign-in response's cookie into the callback request (browsers do it for
   free).
@@ -996,6 +997,12 @@ entry; these are what THIS repo added or had to do differently.
   Route surface re-enumerated 1.6.15 → 1.6.22: 156 → 157, one added
   (`GET /oauth-popup/start`, plugin not registered), nothing removed; ADR 001
   carries the method.
+- **The 1.7.30 bump moved the sign-in's addresses, not only its schema (PRDCT-3824, chassis 3.0.0).**
+  The generic OAuth plugin has no route of its own any more: a tool starts at `/sign-in/social`
+  and comes back at `/callback/antasphere`, so a hub on 1.6.22 must have that address in its registry
+  before the tool rolls. `twoFactor.enable` refuses an active second factor with a 400, the status the
+  account page read as a wrong password: a page maps a refusal by its code, never by its status alone.
+  A second `@better-auth/utils` 0.5 in the lockfile brings a second `@better-auth/core` with it.
 - **`@slideless/db` resolves to `dist`, so a schema edit is invisible to the
   server's tests until `pnpm --filter @slideless/db build`.** The symptom is
   Better Auth's "field X does not exist in the Drizzle schema" 500 on routes
