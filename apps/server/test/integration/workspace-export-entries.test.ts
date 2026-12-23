@@ -180,9 +180,11 @@ describe('GET /workspace/export, the entry list of the template bundle', () => {
       'createdAt',
       'createdBy',
       'description',
+      'hubTeamId',
       'id',
       'metadata',
       'name',
+      'slug',
       'updatedAt'
     ]);
     expect(keysOf(firstRow('project_members.json'))).toEqual([
@@ -199,7 +201,9 @@ describe('GET /workspace/export, the entry list of the template bundle', () => {
       'createdBy',
       'hubTeamId',
       'id',
+      'kind',
       'name',
+      'projectKey',
       'slug',
       'updatedAt'
     ]);

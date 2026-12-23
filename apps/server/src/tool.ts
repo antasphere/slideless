@@ -50,7 +50,10 @@ import { blobReadScope } from './files/blob-read-scope.js';
  * of the organization from the hub's catalogue, with their descriptor) and `mcp` (the
  * seven item tools, thin shims over those routes: `./mcp/tools.ts`; the
  * chassis registers `<toolPrefix>whoami`, the eleven project tools and the
- * two team reads itself, before them), and `entitlements` (the billing rail: the two priced actions,
+ * two team reads itself, before them), `projectTeams` (chassis 2.3.0: a
+ * project bound to the hub's project team of its slug gives that team the
+ * editor role, and `projects ensure <slug>` may create a missing project from
+ * its team; below), and `entitlements` (the billing rail: the two priced actions,
  * the upload cap, the item count and the webhook endpoint count per tier,
  * the member cap the hub enforces, two features, over the route declarations
  * of `@slideless/contract/routes` built with the count hooks of
@@ -169,6 +172,13 @@ export const theTool: ToolDefinition<ToolEnvShape, ToolDomain> = {
   },
 
   mcp: toolMcp,
+
+  // One project, one team, every tool (chassis 2.3.0): in a workspace the hub manages, a project whose
+  // slug is the key of one of the hub's project teams is bound to that team, which then holds this
+  // role on it. `createOnDemand` lets `projects ensure <slug>` create a missing project from its team.
+  // `false` here binds nothing; a `guard` is asked before each binding. The chassis page
+  // `docs/project-slugs-and-teams.md` says the rest.
+  projectTeams: { role: 'editor', createOnDemand: true },
 
   // The billing rail (the pay-per-use billing rail spec, §7 and §8b): what the
   // tool prices, the limits and the features per tier, and the routes that

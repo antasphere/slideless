@@ -320,3 +320,86 @@ describe('items show', () => {
     expect(h.out()).not.toContain('projects:');
   });
 });
+
+// ── a project named by its slug (chassis 2.3.0) ──────────────────────────────
+
+describe('a project named by its slug', () => {
+  // The project a slug names, read first through the chassis's
+  // `resolveProject`; the item routes then take its id.
+  const read = (answer: { status: number; body: unknown }): Route => ({
+    method: 'GET',
+    path: /^\/api\/v1\/projects\/[^/?]+$/,
+    reply: () => answer
+  });
+  const ATLAS_PROJECT = { status: 200, body: { ...ATLAS, slug: 'atlas' } };
+  const BOREALIS_PROJECT = { status: 200, body: { ...BOREALIS, slug: 'borealis' } };
+
+  it('projects link reads the slug, then PUTs the link under the id', async () => {
+    const h = routedHarness([
+      read(ATLAS_PROJECT),
+      { method: 'PUT', path: LINK_PATH, reply: () => ({ status: 200, body: itemIn([ATLAS]) }) }
+    ]);
+    expect(await run(argv('projects', 'link', 'atlas', ITEM_ID), h.io)).toBe(0);
+    expect(wire(h.calls)).toEqual([
+      'GET /api/v1/projects/atlas',
+      `PUT /api/v1/items/${ITEM_ID}/projects/${PROJECT}`
+    ]);
+    expect(h.out()).toBe('"The launch plan" is in 1 project: Atlas\n');
+  });
+
+  it('projects unlink reads the slug, then DELETEs the link under the id', async () => {
+    const h = routedHarness([
+      read(ATLAS_PROJECT),
+      { method: 'DELETE', path: LINK_PATH, reply: () => ({ status: 200, body: itemIn([]) }) }
+    ]);
+    expect(await run(argv('projects', 'unlink', 'atlas', ITEM_ID), h.io)).toBe(0);
+    expect(wire(h.calls)).toEqual([
+      'GET /api/v1/projects/atlas',
+      `DELETE /api/v1/items/${ITEM_ID}/projects/${PROJECT}`
+    ]);
+  });
+
+  it('items list --project sends the id the slug names', async () => {
+    const h = routedHarness([
+      read(ATLAS_PROJECT),
+      {
+        method: 'GET',
+        path: /^\/api\/v1\/items(\?.*)?$/,
+        reply: () => ({ status: 200, body: { items: [itemIn([ATLAS])], nextCursor: null } })
+      }
+    ]);
+    expect(await run(argv('items', 'list', '--project', 'atlas'), h.io)).toBe(0);
+    expect(h.calls.map((c) => c.path)).toEqual([
+      '/api/v1/projects/atlas',
+      `/api/v1/items?project=${PROJECT}`
+    ]);
+  });
+
+  it('items create --project takes slugs and ids together, in order', async () => {
+    const h = routedHarness([
+      read(BOREALIS_PROJECT),
+      {
+        method: 'POST',
+        path: /^\/api\/v1\/items$/,
+        reply: () => ({ status: 201, body: { item: itemIn([ATLAS, BOREALIS]) } })
+      }
+    ]);
+    expect(
+      await run(
+        argv('items', 'create', '--name', 'The launch plan', '--project', PROJECT, '--project', 'borealis'),
+        h.io
+      )
+    ).toBe(0);
+    expect(wire(h.calls)).toEqual(['GET /api/v1/projects/borealis', 'POST /api/v1/items']);
+    expect(h.calls[1]!.body).toEqual({ name: 'The launch plan', projectIds: [PROJECT, PROJECT_2] });
+  });
+
+  it('a slug that names nothing the caller reads is the project sentence, and nothing else is called', async () => {
+    const h = routedHarness([read(refusal(404, 'not_found'))]);
+    expect(await run(argv('projects', 'link', 'nowhere', ITEM_ID), h.io)).toBe(1);
+    expect(wire(h.calls)).toEqual(['GET /api/v1/projects/nowhere']);
+    expect(h.err()).toBe(
+      'Error: No such project, or it is not yours to read. (A project you are not a member of answers the same way: its existence is not probeable.)\n'
+    );
+  });
+});

@@ -121,7 +121,7 @@ describe('startFreshSignIn', () => {
     }, '/items?x=1');
     expect(started).toBe(true);
     expect(calls).toEqual([
-      { providerId: 'antasphere', callbackURL: '/items?x=1', errorCallbackURL: '/login' }
+      { provider: 'antasphere', callbackURL: '/items?x=1', errorCallbackURL: '/login' }
     ]);
   });
 

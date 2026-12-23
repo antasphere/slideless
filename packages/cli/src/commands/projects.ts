@@ -1,14 +1,16 @@
 import type { Command } from 'commander';
 import { PlatformApiError } from '@slideless/sdk';
 import type { Item, ItemProjectRef } from '@slideless/contract';
+import { isProjectSlug } from '@antasphere/chassis-contract';
 import {
   CliApiRefusal,
   explainProjectRefusal,
   printJson,
+  resolveProject,
   roleNamedBy,
   type CliIo
 } from '@antasphere/chassis-cli';
-import { requireApiKey, resolveContext } from '../cli.js';
+import { requireApiKey, resolveContext, type CliContext } from '../cli.js';
 
 /**
  * The ITEM's side of the projects. The chassis owns the concept and its
@@ -18,6 +20,11 @@ import { requireApiKey, resolveContext } from '../cli.js';
  *
  *   projects link <project> <item>     put an item in the project
  *   projects unlink <project> <item>   take it back out
+ *
+ * `<project>` here, and `--project` on `items list` and `items create`, is the
+ * project's slug or its id (chassis 2.3.0), like every chassis project verb:
+ * `projectIdOf` reads a slug through the chassis's `resolveProject` first, and
+ * the item routes, which take ids, get the id it answers.
  *
  * Every refusal the server has a code for becomes a sentence; anything else
  * is rethrown and the runner prints it unchanged. `--json` is the API
@@ -92,6 +99,16 @@ export async function explainedItemProject<T>(verb: ItemProjectVerb, run: () => 
 }
 
 /**
+ * The id of the project a reference names. An id goes to the item routes as it
+ * was given, so the server's own refusal reads as it always did; a slug is
+ * read first through the chassis's `resolveProject` (one `GET /projects/<slug>`),
+ * which prints the chassis's sentence when it names nothing the caller reads.
+ */
+export async function projectIdOf(ctx: CliContext, ref: string): Promise<string> {
+  return isProjectSlug(ref) ? (await resolveProject(ctx.client, ref)).id : ref;
+}
+
+/**
  * The projects of an item payload. The field is in the contract, but an
  * instance older than this CLI answers without it, and the CLI treats the
  * instance's answer as untrusted input everywhere else: a missing or
@@ -119,22 +136,30 @@ export function registerProjectItemCommands(program: Command, io: CliIo): void {
 
   projects
     .command('link <project> <item>')
-    .description('Put an item in a project (the editor role or more on the project)')
+    .description(
+      'Put an item in a project, named by its slug or its id (the editor role or more on the project)'
+    )
     .action(async (project: string, item: string, _opts, cmd: Command) => {
       const ctx = resolveContext(cmd, io);
       await requireApiKey(ctx);
-      const updated = await explainedItemProject('link', () => ctx.client.linkItemProject(item, project));
+      const projectId = await projectIdOf(ctx, project);
+      const updated = await explainedItemProject('link', () => ctx.client.linkItemProject(item, projectId));
       if (ctx.json) return printJson(io, updated);
       io.out.write(inProjectsLine(updated));
     });
 
   projects
     .command('unlink <project> <item>')
-    .description('Take an item out of a project (the editor role or more on the project)')
+    .description(
+      'Take an item out of a project, named by its slug or its id (the editor role or more on the project)'
+    )
     .action(async (project: string, item: string, _opts, cmd: Command) => {
       const ctx = resolveContext(cmd, io);
       await requireApiKey(ctx);
-      const updated = await explainedItemProject('unlink', () => ctx.client.unlinkItemProject(item, project));
+      const projectId = await projectIdOf(ctx, project);
+      const updated = await explainedItemProject('unlink', () =>
+        ctx.client.unlinkItemProject(item, projectId)
+      );
       if (ctx.json) return printJson(io, updated);
       io.out.write(inProjectsLine(updated));
     });

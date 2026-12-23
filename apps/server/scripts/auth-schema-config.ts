@@ -2,9 +2,10 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { genericOAuth, jwt, twoFactor } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
+import { authSchemaKeptColumns } from '@antasphere/chassis-db/auth-schema-kept-columns';
 
 /**
- * CLI-only Better Auth config used by `@better-auth/cli generate` to emit the
+ * CLI-only Better Auth config used by `auth generate` to emit the
  * canonical Drizzle schema for the auth-owned tables, and by the CI drift
  * guard to detect when a Better Auth upgrade changes the expected shape.
  *
@@ -43,9 +44,13 @@ export const auth = betterAuth({
         {
           providerId: 'antasphere',
           clientId: 'schema-generation-only',
-          discoveryUrl: 'http://hub.invalid/.well-known/openid-configuration'
+          authorizationUrl: 'http://hub.invalid/authorize',
+          tokenUrl: 'http://hub.invalid/token'
         }
       ]
-    })
+    }),
+    // LAST, over the others' fields: the columns a released database holds that Better Auth 1.7 no
+    // longer asks for, and the ones it would tighten, kept as an additive migration leaves them.
+    authSchemaKeptColumns
   ]
 });

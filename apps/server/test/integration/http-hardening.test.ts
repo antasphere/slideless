@@ -340,7 +340,8 @@ describe('the login wall no longer bills successful sign-ins to the account', ()
 describe('dynamic client registration honours the env switch', () => {
   it('mints a client with the default (unchanged) posture', async () => {
     const res = await registerClient(app);
-    expect(res.status).toBe(200);
+    // 201 since Better Auth 1.7, RFC 7591's own answer (200 before).
+    expect(res.status).toBe(201);
     expect(((await res.json()) as { client_id?: string }).client_id).toBeTruthy();
   });
 

@@ -37,6 +37,11 @@ people in the workspace. On Slideless cloud the teams of an organization are the
 `account.antasphere.com`: they are read here, marked as Antasphere's, and managed there; putting
 one on a project is still done in Slideless.
 
+A team from the account site may be a project's team: it carries `kind: project` (an ordinary team
+carries `kind: team`) and the `projectKey` of its project, and `slideless teams get` prints that key.
+A project whose slug is that key is bound to the team by itself, and the team's people reach the
+project with no grant written here ([The project's team](projects.md#the-projects-team)).
+
 ## Creating another workspace
 
 The first workspace of a self-hosted instance is created at setup. After that, a signed-in person

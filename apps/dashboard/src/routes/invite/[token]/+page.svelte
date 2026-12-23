@@ -84,8 +84,8 @@
     loading = true;
     markAcceptOnReturn(token);
     try {
-      const { error: err } = await authClient.signIn.oauth2({
-        providerId: 'antasphere',
+      const { error: err } = await authClient.signIn.social({
+        provider: 'antasphere',
         callbackURL: `/invite/${token}`,
         errorCallbackURL: `/invite/${token}`
       });

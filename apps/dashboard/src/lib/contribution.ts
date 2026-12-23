@@ -58,6 +58,15 @@ export interface ToolContribution<M extends ToolOverview = ToolOverview> {
      * the piece shows a control only to who may use it.
      */
     Resources: Component<{ project: Project }>;
+    /**
+     * `false` on a tool whose server declares `projectTeams: false` (chassis
+     * 2.3.0): no project binds to a team there, a slug is a name and nothing
+     * else, and the edit leaves its field open to every manager. Left out,
+     * the shell reads the rule of a tool that binds: in a workspace the
+     * account site manages, an owner or an admin sets a slug by hand. Kept
+     * in step with the server's tool definition by hand.
+     */
+    teams?: boolean;
   };
   /** Optional: a tool with nothing to keep on screen leaves it out. */
   chrome?: {

@@ -504,9 +504,9 @@ as `items.json`, and their project links as `item_projects.json`.
 ```bash
 slideless items list [--limit <n>] [--cursor <cursor>]   # id, creation time, name; newest first
 slideless items list --all                               # every page, the cursors followed
-slideless items list --project <id>                      # only the items in this project
+slideless items list --project <project>                 # only the items in this project (its slug or its id)
 slideless items create --name <name> [--note <note>]     # prints the new id
-slideless items create --name <name> --project <id>      # …and puts it in the project (repeatable)
+slideless items create --name <name> --project <project> # …and puts it in the project (repeatable)
 slideless items show <id>                                # name, note, projects, author, timestamps
 slideless items update <id> [--name <name>] [--note <note>]   # at least one; --note "" clears the note
 slideless items rm <id>                                  # prints what was deleted
@@ -532,17 +532,27 @@ archived, never deleted: archived, it leaves the default list and takes no
 change but its unarchive. A key needs `presentations:read` for the reads and
 `presentations:write` for the writes, the same two scopes as the items.
 
+A project may have a slug: a short name, unique in the workspace, by which it
+is called in commands. Wherever a command takes `<project>` (or
+`--project <project>`), it is the project's slug or its id.
+
 ```bash
-slideless projects list                          # the projects you belong to
+slideless projects list                          # the projects you belong to: id, slug (- when none), role, members, name
 slideless projects list --archived all           # …the archived ones too (false | true | all)
 slideless projects get <project>                 # one project, with your own role on it
 slideless projects create "Atlas" --description "The launch work"
 slideless projects create "Atlas" --metadata '{"client":"acme"}'
+slideless projects create "Atlas" --slug atlas   # …called `atlas` in commands from then on
+slideless projects ensure atlas                  # the project of a slug, created from its team when it is missing
 slideless projects update <project> --name "Atlas 2026" --description "…"
 slideless projects update <project> --clear-description
+slideless projects update <project> --slug atlas-2026   # give the project a slug, or change it
+slideless projects update <project> --clear-slug        # remove the slug
 slideless projects update <project> --metadata '{"client":"acme"}'
 slideless projects archive <project>             # read-only, out of the default list. Never deleted
 slideless projects unarchive <project>           # …and writable again
+slideless projects release <project>             # says which team would lose its way in, and changes nothing
+slideless projects release <project> --yes       # release a bound project from its team (workspace owner or admin)
 slideless projects members list <project>
 slideless projects members add <project> ada@acme.co --role editor
 slideless projects members add <project> <userId> --role manager
@@ -560,11 +570,36 @@ slideless items create --name "…" --project <project>   # create the item in t
 **The projects themselves** page like every other listing (`--cursor`,
 `--limit`, `--all`) and take `--json`. `list` shows the live projects;
 `--archived true` shows the archived ones and `--archived all` both.
-`create` makes you the project's first manager and takes `--description` and
-`--metadata` (a JSON object of your own, opaque to the server); `update` takes
-`--name`, `--description` or `--clear-description`, and `--metadata`, which
-replaces the whole object. `archive` takes a project out of the default listing
-and makes it read-only; nothing is ever deleted, and `unarchive` brings it back.
+`create` makes you the project's first manager and takes `--slug`,
+`--description` and `--metadata` (a JSON object of your own, opaque to the
+server); `update` takes `--name`, `--slug` or `--clear-slug`, `--description` or
+`--clear-description`, and `--metadata`, which replaces the whole object.
+`archive` takes a project out of the default listing and makes it read-only;
+nothing is ever deleted, and `unarchive` brings it back.
+
+**A slug** is lowercase letters, digits and single hyphens, 60 characters at
+most, and never shaped like an id. A slug another project of the workspace holds
+is refused with `Another project of this workspace already has that slug.` In a
+workspace managed by the Antasphere account site, only an owner or an admin
+writes a slug by hand; a member is told to run `projects ensure <slug>`.
+
+**`ensure <slug>`** answers the project of a slug. When there is none, it
+creates one from the project team of that name on the Antasphere account site,
+for a member of that team or an owner or an admin, since this tool allows it.
+The project then holds no entry of yours: its people are its team's. Anything
+else is one sentence: `No project "<slug>" for you here.`, with the three
+reasons it may have. See [the project's team](../concepts/projects.md#the-projects-team).
+
+**`release <project>`** takes a project back from its team on the Antasphere
+account site, for a workspace owner or admin. Without `--yes` it changes
+nothing: it names the team, its members count and the role it holds, and asks
+you to run it again with `--yes`. With `--yes` the team's entry is dropped and
+the project's slug cleared, so nothing binds it again; the project and its
+content stay, and `projects update <project> --slug <slug>` binds it again.
+When the tool creates projects on demand, the slug may be taken by a new project
+the next time a person of that team asks for it; the refusal then names the
+project that holds it. A project bound to no team is one sentence: `This project is bound to no team, so
+there is nothing to release.`
 
 **Members** come from the workspace's own roster, named by email (anything with
 an `@`) or by user id. `add` takes a required `--role viewer|editor|manager`.
@@ -581,13 +616,20 @@ to name a team as their second argument. `members list` prints a `person` or
 `team` column first, then the user id or the team's slug. A person's role on
 the project is the highest of their own entry and their teams' entries.
 
+**The project's own team.** A project bound to its team on the Antasphere
+account site lists that team as a member marked as the project's own team. Its
+role and its entry are not changed here: `role` and `remove` on it are refused
+with `That team is the project's own team: its entry and its role come from the
+Antasphere account site and are not changed here.`, and so is a new slug for the
+project, which follows its team's.
+
 **link / unlink** are the item's side. Both change what the project holds, so
 both ask the editor role or more on a live project, and a project you cannot
 read answers the same to both: `No such project, or it is not yours to read.`
 Both print the projects the item is in afterwards, and `--json` is the item
 payload verbatim.
 
-**`--project <id>`** on `items list` keeps the items linked to the project. A
+**`--project <project>`** (a slug or an id) on `items list` keeps the items linked to the project. A
 project you cannot read answers the same way the project itself does, so the
 filter refuses with `No such project, or it is not yours to read.` rather than
 an empty page. On `items create` it is repeatable, and the links ride in the
@@ -610,7 +652,7 @@ read here and managed there.
 
 ```bash
 slideless teams list                             # every team: slug, name, members, yours, created
-slideless teams get <team>                       # one team (<team> is a slug or an id)
+slideless teams get <team>                       # one team (<team> is a slug or an id); `project: <key>` for a project's team
 slideless teams create "Design"                  # the slug is made from the name…
 slideless teams create "Design" --slug design    # …or given
 slideless teams rename <team> --name "Design Ops" --slug design-ops

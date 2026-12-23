@@ -48,7 +48,7 @@ describe('the on-disk hashes are exactly what drizzle records', () => {
     expect(hashes[0]).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('pins the chain: 0000_chassis_baseline.sql, 0001_items.sql, 0002_projects.sql, 0003_item_projects.sql, 0004_teams_and_demo_passes.sql, 0005_webhooks.sql, 0006_connections.sql', async () => {
+  it('pins the chain: 0000_chassis_baseline.sql, 0001_items.sql, 0002_projects.sql, 0003_item_projects.sql, 0004_teams_and_demo_passes.sql, 0005_webhooks.sql, 0006_connections.sql, 0007_project_team_binding.sql, 0008_better_auth_1_7.sql', async () => {
     const hashes = await onDiskMigrationHashes(drizzleDir);
     expect(hashes).toEqual([
       migrationHash(readFileSync(join(drizzleDir, '0000_chassis_baseline.sql'), 'utf8')),
@@ -57,7 +57,9 @@ describe('the on-disk hashes are exactly what drizzle records', () => {
       migrationHash(readFileSync(join(drizzleDir, '0003_item_projects.sql'), 'utf8')),
       migrationHash(readFileSync(join(drizzleDir, '0004_teams_and_demo_passes.sql'), 'utf8')),
       migrationHash(readFileSync(join(drizzleDir, '0005_webhooks.sql'), 'utf8')),
-      migrationHash(readFileSync(join(drizzleDir, '0006_connections.sql'), 'utf8'))
+      migrationHash(readFileSync(join(drizzleDir, '0006_connections.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0007_project_team_binding.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0008_better_auth_1_7.sql'), 'utf8'))
     ]);
     // A database migrated with this chain is current; one that still carries
     // another history (the 46 migrations of the product the template was cut from) is refused as a downgrade.
@@ -77,5 +79,13 @@ describe('the on-disk hashes are exactly what drizzle records', () => {
     // And one that booted on 0005 (the template before the chassis at 1.6.0):
     // the two connection tables of 0006 apply on top, an upgrade and never a downgrade.
     expect(compareMigrations(hashes, hashes.slice(0, 6))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0006 (the template before the chassis at 2.3.0):
+    // the four columns, three indexes and two checks of 0007 apply on top, an
+    // upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 7))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0007 (the template before the chassis at 3.0.0):
+    // the three tables and 24 columns of 0008 apply on top, an upgrade and never
+    // a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 8))).toMatchObject({ pending: true, downgrade: false });
   });
 });

@@ -69,7 +69,7 @@ services:
       # rail's phase 2). The price book stays empty until that seed, as on
       # production (BILLING_SEED_TOOLS_AT_BOOT off, the hub's default).
       - SUPERADMIN_EMAILS=drill-owner@drill.test
-      - 'TOOL_REGISTRY=[{"slug":"slideless-cloud","name":"Slideless (federation dev)","resourceUrl":"http://slideless.ant.localhost:${FEDERATION_SL_PORT:-3310}/mcp","redirectUris":["http://slideless.ant.localhost:${FEDERATION_SL_PORT:-3310}/api/v1/auth/oauth2/callback/antasphere"],"clientId":"tool-slideless-cloud","clientSecret":"federation-dev-client-secret-0001"},{"slug":"drill-second","name":"Second tool (drill)","resourceUrl":"http://second.localhost:3320/mcp","redirectUris":["http://second.localhost:3320/callback"],"clientId":"tool-drill-second","clientSecret":"federation-dev-client-secret-0002"}]'
+      - 'TOOL_REGISTRY=[{"slug":"slideless-cloud","name":"Slideless (federation dev)","resourceUrl":"http://slideless.ant.localhost:${FEDERATION_SL_PORT:-3310}/mcp","redirectUris":["http://slideless.ant.localhost:${FEDERATION_SL_PORT:-3310}/api/v1/auth/callback/antasphere","http://slideless.ant.localhost:${FEDERATION_SL_PORT:-3310}/api/v1/auth/oauth2/callback/antasphere"],"clientId":"tool-slideless-cloud","clientSecret":"federation-dev-client-secret-0001"},{"slug":"drill-second","name":"Second tool (drill)","resourceUrl":"http://second.localhost:3320/mcp","redirectUris":["http://second.localhost:3320/callback"],"clientId":"tool-drill-second","clientSecret":"federation-dev-client-secret-0002"}]'
 
 networks:
   default:

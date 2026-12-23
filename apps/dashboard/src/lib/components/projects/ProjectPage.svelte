@@ -15,6 +15,7 @@
   import { crumbs } from '$lib/crumbs.svelte';
   import { projects } from '$lib/projects/client';
   import { isNotFound } from '$lib/projects/errors';
+  import type { SlugViewer } from '$lib/projects/slug';
   import type { Project } from '$lib/projects/types';
   import { tool } from '$lib/tool';
   import { toast } from 'svelte-sonner';
@@ -26,8 +27,10 @@
     instanceName: string;
     /** The account site's root on a hub-origin workspace (a team's Manage link opens there); null otherwise. */
     hubManageUrl?: string | null;
+    /** Who reads the page, for the slug field of the edit (`$lib/projects/slug`). */
+    slugViewer: SlugViewer;
   }
-  let { projectId, myUserId, instanceName, hubManageUrl = null }: Props = $props();
+  let { projectId, myUserId, instanceName, hubManageUrl = null, slugViewer }: Props = $props();
 
   let project = $state<Project | null>(null);
   let loading = $state(true);
@@ -96,7 +99,7 @@
 {:else if loadError || !project}
   <p class="text-sm text-destructive" in:appear>{t('projects.loadOneFailed', { error: loadError ?? '' })}</p>
 {:else}
-  <ProjectHeader {project} onChanged={read} />
+  <ProjectHeader {project} onChanged={read} {slugViewer} />
   <div class="space-y-10">
     <ProjectMembers {project} {myUserId} onChanged={read} {hubManageUrl} />
     {#if Resources}

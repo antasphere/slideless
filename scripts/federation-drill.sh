@@ -229,15 +229,15 @@ pass "hub owner signed in (session cookie)"
 
 # ── Phase 3 — headless SSO login at Slideless ────────────────────────────────
 say "Phase 3 — headless 'Sign in with Antasphere' (registry tools skip the consent screen)"
-initiate=$("${CURL[@]}" -c "$SL_JAR" -X POST "$SL/api/v1/auth/sign-in/oauth2" -H 'content-type: application/json' \
-  -d '{"providerId":"antasphere","callbackURL":"/"}')
+initiate=$("${CURL[@]}" -c "$SL_JAR" -X POST "$SL/api/v1/auth/sign-in/social" -H 'content-type: application/json' \
+  -d '{"provider":"antasphere","callbackURL":"/"}')
 AUTHZ_URL=$(echo "$initiate" | jq -r '.url // empty')
 [ -n "$AUTHZ_URL" ] || fail "Slideless did not answer an authorize URL: $initiate"
 # The authorize hop runs on the hub owner's session; a registry client
 # short-circuits straight to the code redirect.
 location=$("${CURL[@]}" -b "$HUB_JAR" -o /dev/null -w '%{redirect_url}' "$AUTHZ_URL")
 case "$location" in
-  "$SL/api/v1/auth/oauth2/callback/antasphere?"*code=*) ;;
+  "$SL/api/v1/auth/callback/antasphere?"*code=*) ;;
   *) fail "authorize did not redirect to the Slideless callback with a code: $location" ;;
 esac
 cb_status=$("${CURL[@]}" -b "$SL_JAR" -c "$SL_JAR" -o /dev/null -w '%{http_code}' "$location")
@@ -268,7 +268,7 @@ say "Phase 3b — a signed-in person creates a workspace: an organization at the
 # knows, on the same client, the same session and the same redirect URI the
 # real sign-in used. The redirect is read, never followed: Slideless sees
 # nothing of it.
-unknown_scope_authz="$HUB/api/v1/auth/oauth2/authorize?response_type=code&client_id=$SL_CLIENT_ID&redirect_uri=$(printf '%s' "$SL/api/v1/auth/oauth2/callback/antasphere" | jq -sRr @uri)&scope=openid%20drill%3Aunknown-scope&state=drill-unknown-scope"
+unknown_scope_authz="$HUB/api/v1/auth/oauth2/authorize?response_type=code&client_id=$SL_CLIENT_ID&redirect_uri=$(printf '%s' "$SL/api/v1/auth/callback/antasphere" | jq -sRr @uri)&scope=openid%20drill%3Aunknown-scope&state=drill-unknown-scope"
 unknown_status=$("${CURL[@]}" -b "$HUB_JAR" -o "$SCRATCH/unknown-scope.out" -w '%{http_code} %{redirect_url}' "$unknown_scope_authz")
 note "authorize with an unknown scope: $unknown_status"
 case "$unknown_status" in

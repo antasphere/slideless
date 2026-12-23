@@ -22,7 +22,7 @@ test(`a tool sign-in with no hub session lands ${RUNS} times out of ${RUNS}`, as
     const page = await context.newPage();
     const callbacks: string[] = [];
     page.on('request', (r) => {
-      if (r.url().includes('/api/v1/auth/oauth2/callback/')) callbacks.push(r.url());
+      if (r.url().includes('/api/v1/auth/callback/')) callbacks.push(r.url());
     });
     await page.goto(`${SL}/login`);
     await page

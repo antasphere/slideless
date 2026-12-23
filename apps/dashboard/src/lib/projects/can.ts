@@ -24,6 +24,14 @@ export const projectCan = {
   unarchive: (p: Facts) => p.myRole === 'manager' && archived(p),
   /** Add a member, change a role, remove someone else. */
   manageMembers: (p: Facts) => p.myRole === 'manager' && !archived(p),
+  /**
+   * Change the role of one member entry, or remove it. A manager may, on an
+   * open project, except on the project's own team (`managed`, chassis
+   * 2.3.0): that entry and its role come from the account site, and the
+   * server answers 403 `managed_by_hub` to a manager and an owner alike.
+   */
+  changeMember: (p: Facts, member: { kind?: string; managed?: boolean }) =>
+    p.myRole === 'manager' && !archived(p) && !(member.kind === 'team' && member.managed === true),
   /** What an editor does with the tool's resources: add their own, write the linked ones. */
   write: (p: Facts) => atLeast(p.myRole, 'editor') && !archived(p),
   /**
