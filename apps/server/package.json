@@ -21,17 +21,39 @@
     "docs:env": "tsx scripts/generate-env-docs.ts && prettier --write ../../docs/reference/env-reference.md"
   },
   "dependencies": {
+<<<<<<< HEAD
     "@antasphere/chassis-contract": "2.3.1",
     "@antasphere/chassis-db": "2.3.1",
     "@antasphere/chassis-server": "2.3.1",
     "@better-auth/oauth-provider": "1.6.22",
+||||||| d6b2b00
+    "@antasphere/chassis-contract": "2.2.0",
+    "@antasphere/chassis-db": "2.2.0",
+    "@antasphere/chassis-server": "2.2.0",
+    "@slideless/contract": "workspace:*",
+    "@slideless/db": "workspace:*",
+    "@better-auth/oauth-provider": "1.6.22",
+=======
+    "@antasphere/chassis-contract": "3.0.0",
+    "@antasphere/chassis-db": "3.0.0",
+    "@antasphere/chassis-server": "3.0.0",
+    "@slideless/contract": "workspace:*",
+    "@slideless/db": "workspace:*",
+    "@better-auth/oauth-provider": "1.7.30",
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
     "@hono/node-server": "^1.14.0",
     "@hono/zod-openapi": "^1.4.0",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@opentelemetry/api": "^1.9.1",
+<<<<<<< HEAD
     "@slideless/contract": "workspace:*",
     "@slideless/db": "workspace:*",
     "better-auth": "1.6.22",
+||||||| d6b2b00
+    "better-auth": "1.6.22",
+=======
+    "better-auth": "1.7.30",
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
     "drizzle-orm": "^0.45.2",
     "hono": "^4.9.0",
     "jose": "^6.2.3",
@@ -45,13 +67,13 @@
   },
   "devDependencies": {
     "@antasphere/slideless": "workspace:*",
-    "@better-auth/cli": "1.4.21",
     "@testcontainers/postgresql": "^11.0.0",
     "@types/adm-zip": "^0.5.8",
     "@types/node": "^22.15.0",
     "@types/pg": "^8.20.0",
     "@types/yazl": "^3.3.1",
     "adm-zip": "^0.6.1",
+    "auth": "1.7.30",
     "tsup": "^8.5.0",
     "tsx": "^4.20.0",
     "vitest": "^3.2.0"

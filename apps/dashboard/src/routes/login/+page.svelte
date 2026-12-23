@@ -116,13 +116,13 @@
   const SILENT_RETRY_WAITS_MS = [4_000, 8_000, 12_000];
 
   async function silentStart(next: string) {
-    const { error: err } = await authClient.signIn.oauth2({
-      providerId: 'antasphere',
+    const { error: err } = await authClient.signIn.social({
+      provider: 'antasphere',
       callbackURL: next,
       // AS failures land back on this page as /login?error=<code>.
       errorCallbackURL: '/login',
       // Only the literal prompt=none pair passes the server whitelist.
-      additionalData: { prompt: 'none' }
+      additionalParams: { prompt: 'none' }
     });
     return err ?? null;
   }
@@ -284,8 +284,8 @@
     // the OAuth state row still ends on the exact page the user wanted.
     writePendingNext(pendingNextStorage(), page.url.searchParams.get('next'), Date.now());
     try {
-      const { error: err } = await authClient.signIn.oauth2({
-        providerId: 'antasphere',
+      const { error: err } = await authClient.signIn.social({
+        provider: 'antasphere',
         callbackURL: safeNext(page.url.searchParams.get('next')),
         // Failed dances land back on this page with ?error=<code>.
         errorCallbackURL: '/login'

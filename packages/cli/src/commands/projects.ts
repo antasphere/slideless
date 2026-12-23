@@ -2,15 +2,24 @@ import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Command } from 'commander';
 import { PlatformApiError } from '@slideless/sdk';
+<<<<<<< HEAD
 import type { Presentation, PresentationProjectRef } from '@slideless/contract';
+||||||| d6b2b00
+import type { Item, ItemProjectRef } from '@slideless/contract';
+=======
+import type { Item, ItemProjectRef } from '@slideless/contract';
+import { isProjectSlug } from '@antasphere/chassis-contract';
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
 import {
   CliApiRefusal,
   CliUsageError,
   explainProjectRefusal,
   printJson,
+  resolveProject,
   roleNamedBy,
   type CliIo
 } from '@antasphere/chassis-cli';
+<<<<<<< HEAD
 import { requireApiKey, type CliContext } from '../cli.js';
 import { folderSiteOf, resolveFolderContext } from '../folder-site.js';
 import { LINK_FILENAME, linkedDeckId } from '../manifest.js';
@@ -25,6 +34,11 @@ import {
   parseProjectRef,
   refuseOlderInstance
 } from '../project-refs.js';
+||||||| d6b2b00
+import { requireApiKey, resolveContext } from '../cli.js';
+=======
+import { requireApiKey, resolveContext, type CliContext } from '../cli.js';
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
 
 /**
  * The DECK's side of the projects (ADR 026). The chassis owns the concept
@@ -40,6 +54,11 @@ import {
  * argument is optional wherever the CLI already has a convention
  * for it: `.slideless.json` in the named folder, or in the current one, names
  * the deck (the same file `push`, `open` and `pull` read).
+ *
+ * `<project>` here, and `--project` on `items list` and `items create`, is the
+ * project's slug or its id (chassis 2.3.0), like every chassis project verb:
+ * `projectIdOf` reads a slug through the chassis's `resolveProject` first, and
+ * the item routes, which take ids, get the id it answers.
  *
  * Every refusal the server has a code for becomes a sentence; anything else
  * is rethrown and the runner prints it unchanged. `--json` is the API
@@ -205,7 +224,23 @@ export async function explainedDeckProject<T>(
 }
 
 /**
+<<<<<<< HEAD
  * The projects of a deck payload. The field is in the contract, but an
+||||||| d6b2b00
+ * The projects of an item payload. The field is in the contract, but an
+=======
+ * The id of the project a reference names. An id goes to the item routes as it
+ * was given, so the server's own refusal reads as it always did; a slug is
+ * read first through the chassis's `resolveProject` (one `GET /projects/<slug>`),
+ * which prints the chassis's sentence when it names nothing the caller reads.
+ */
+export async function projectIdOf(ctx: CliContext, ref: string): Promise<string> {
+  return isProjectSlug(ref) ? (await resolveProject(ctx.client, ref)).id : ref;
+}
+
+/**
+ * The projects of an item payload. The field is in the contract, but an
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
  * instance older than this CLI answers without it, and the CLI treats the
  * instance's answer as untrusted input everywhere else: a missing or
  * malformed field reads as "no projects", never as a crash mid-push.
@@ -224,6 +259,7 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
 
   // ── projects link ─────────────────────────────────────────────────────────
   projects
+<<<<<<< HEAD
     .command('link <project> [deck]')
     .description(
       `Put a deck in a project: its members read it from then on (deck administrator + project editor). ` +
@@ -232,13 +268,33 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
     .action(async (project: string, deck: string | undefined, _opts, cmd: Command) => {
       parseProjectRef(project);
       const ctx = await deckVerbContext(cmd, io, deck);
+||||||| d6b2b00
+    .command('link <project> <item>')
+    .description('Put an item in a project (the editor role or more on the project)')
+    .action(async (project: string, item: string, _opts, cmd: Command) => {
+      const ctx = resolveContext(cmd, io);
+=======
+    .command('link <project> <item>')
+    .description(
+      'Put an item in a project, named by its slug or its id (the editor role or more on the project)'
+    )
+    .action(async (project: string, item: string, _opts, cmd: Command) => {
+      const ctx = resolveContext(cmd, io);
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
       await requireApiKey(ctx);
+<<<<<<< HEAD
       const deckId = await resolveDeck(ctx, deck);
       const { presentation: updated } = await explainedDeckProject(
         'link',
         () => linkByRef(ctx, deckId, project),
         project
       );
+||||||| d6b2b00
+      const updated = await explainedItemProject('link', () => ctx.client.linkItemProject(item, project));
+=======
+      const projectId = await projectIdOf(ctx, project);
+      const updated = await explainedItemProject('link', () => ctx.client.linkItemProject(item, projectId));
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
       if (ctx.json) return printJson(io, updated);
       const now = projectsOf(updated);
       io.out.write(
@@ -248,6 +304,7 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
 
   // ── projects unlink ───────────────────────────────────────────────────────
   projects
+<<<<<<< HEAD
     .command('unlink <project> [deck]')
     .description(
       `Take a deck out of a project (the deck administrator, or a project manager). ` +
@@ -256,12 +313,33 @@ export function registerProjectDeckCommands(program: Command, io: CliIo): void {
     .action(async (project: string, deck: string | undefined, _opts, cmd: Command) => {
       parseProjectRef(project);
       const ctx = await deckVerbContext(cmd, io, deck);
+||||||| d6b2b00
+    .command('unlink <project> <item>')
+    .description('Take an item out of a project (the editor role or more on the project)')
+    .action(async (project: string, item: string, _opts, cmd: Command) => {
+      const ctx = resolveContext(cmd, io);
+=======
+    .command('unlink <project> <item>')
+    .description(
+      'Take an item out of a project, named by its slug or its id (the editor role or more on the project)'
+    )
+    .action(async (project: string, item: string, _opts, cmd: Command) => {
+      const ctx = resolveContext(cmd, io);
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
       await requireApiKey(ctx);
+<<<<<<< HEAD
       const deckId = await resolveDeck(ctx, deck);
       const updated = await explainedDeckProject(
         'unlink',
         () => ctx.client.unlinkPresentationProject(deckId, project),
         project
+||||||| d6b2b00
+      const updated = await explainedItemProject('unlink', () => ctx.client.unlinkItemProject(item, project));
+=======
+      const projectId = await projectIdOf(ctx, project);
+      const updated = await explainedItemProject('unlink', () =>
+        ctx.client.unlinkItemProject(item, projectId)
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
       );
       if (ctx.json) return printJson(io, updated);
       const left = projectsOf(updated);

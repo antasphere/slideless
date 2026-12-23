@@ -142,7 +142,7 @@
   function signInAgainNow() {
     return decideSignInAgain({
       freshSignIn,
-      oauth2: (options) => authClient.signIn.oauth2(options),
+      oauth2: (options) => authClient.signIn.social(options),
       returnTo: window.location.pathname + window.location.search,
       reload: () => window.location.reload()
     });

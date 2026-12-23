@@ -16,10 +16,16 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+<<<<<<< HEAD
     "@antasphere/chassis-contract": "2.3.1",
+||||||| d6b2b00
+    "@antasphere/chassis-contract": "2.2.0",
+=======
+    "@antasphere/chassis-contract": "3.0.0",
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
     "@slideless/contract": "workspace:*",
     "@slideless/sdk": "workspace:*",
-    "better-auth": "1.6.22"
+    "better-auth": "1.7.30"
   },
   "devDependencies": {
     "@lucide/svelte": "^0.482.0",

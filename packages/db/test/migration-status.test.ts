@@ -47,4 +47,80 @@ describe('the on-disk hashes are exactly what drizzle records', () => {
     );
     expect(hashes[0]).toMatch(/^[0-9a-f]{64}$/);
   });
+<<<<<<< HEAD
+||||||| d6b2b00
+
+  it('pins the chain: 0000_chassis_baseline.sql, 0001_items.sql, 0002_projects.sql, 0003_item_projects.sql, 0004_teams_and_demo_passes.sql, 0005_webhooks.sql, 0006_connections.sql', async () => {
+    const hashes = await onDiskMigrationHashes(drizzleDir);
+    expect(hashes).toEqual([
+      migrationHash(readFileSync(join(drizzleDir, '0000_chassis_baseline.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0001_items.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0002_projects.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0003_item_projects.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0004_teams_and_demo_passes.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0005_webhooks.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0006_connections.sql'), 'utf8'))
+    ]);
+    // A database migrated with this chain is current; one that still carries
+    // another history (the 46 migrations of the product the template was cut from) is refused as a downgrade.
+    expect(compareMigrations(hashes, hashes)).toMatchObject({ pending: false, downgrade: false });
+    expect(compareMigrations(hashes, ['not-this-chain'])).toMatchObject({ pending: true, downgrade: true });
+    // A database that stopped at the baseline is PENDING, never a downgrade:
+    // the tool's first migration applies on top of it. So is one that stopped
+    // before the chassis's projects migration: the two project tables apply on top.
+    expect(compareMigrations(hashes, hashes.slice(0, 1))).toMatchObject({ pending: true, downgrade: false });
+    expect(compareMigrations(hashes, hashes.slice(0, 2))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0003 (the template before the chassis at 0.13.0):
+    // the five tables of 0004 apply on top, an upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 4))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0004 (the template before the chassis at 1.2.0):
+    // the two webhook tables of 0005 apply on top, an upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 5))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0005 (the template before the chassis at 1.6.0):
+    // the two connection tables of 0006 apply on top, an upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 6))).toMatchObject({ pending: true, downgrade: false });
+  });
+=======
+
+  it('pins the chain: 0000_chassis_baseline.sql, 0001_items.sql, 0002_projects.sql, 0003_item_projects.sql, 0004_teams_and_demo_passes.sql, 0005_webhooks.sql, 0006_connections.sql, 0007_project_team_binding.sql, 0008_better_auth_1_7.sql', async () => {
+    const hashes = await onDiskMigrationHashes(drizzleDir);
+    expect(hashes).toEqual([
+      migrationHash(readFileSync(join(drizzleDir, '0000_chassis_baseline.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0001_items.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0002_projects.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0003_item_projects.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0004_teams_and_demo_passes.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0005_webhooks.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0006_connections.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0007_project_team_binding.sql'), 'utf8')),
+      migrationHash(readFileSync(join(drizzleDir, '0008_better_auth_1_7.sql'), 'utf8'))
+    ]);
+    // A database migrated with this chain is current; one that still carries
+    // another history (the 46 migrations of the product the template was cut from) is refused as a downgrade.
+    expect(compareMigrations(hashes, hashes)).toMatchObject({ pending: false, downgrade: false });
+    expect(compareMigrations(hashes, ['not-this-chain'])).toMatchObject({ pending: true, downgrade: true });
+    // A database that stopped at the baseline is PENDING, never a downgrade:
+    // the tool's first migration applies on top of it. So is one that stopped
+    // before the chassis's projects migration: the two project tables apply on top.
+    expect(compareMigrations(hashes, hashes.slice(0, 1))).toMatchObject({ pending: true, downgrade: false });
+    expect(compareMigrations(hashes, hashes.slice(0, 2))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0003 (the template before the chassis at 0.13.0):
+    // the five tables of 0004 apply on top, an upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 4))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0004 (the template before the chassis at 1.2.0):
+    // the two webhook tables of 0005 apply on top, an upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 5))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0005 (the template before the chassis at 1.6.0):
+    // the two connection tables of 0006 apply on top, an upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 6))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0006 (the template before the chassis at 2.3.0):
+    // the four columns, three indexes and two checks of 0007 apply on top, an
+    // upgrade and never a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 7))).toMatchObject({ pending: true, downgrade: false });
+    // And one that booted on 0007 (the template before the chassis at 3.0.0):
+    // the three tables and 24 columns of 0008 apply on top, an upgrade and never
+    // a downgrade.
+    expect(compareMigrations(hashes, hashes.slice(0, 8))).toMatchObject({ pending: true, downgrade: false });
+  });
+>>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
 });

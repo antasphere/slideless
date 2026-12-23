@@ -13,8 +13,8 @@ outdir="$(mktemp -d "${TMPDIR:-/tmp}/auth-drift.XXXXXX")"
 out="$outdir/generated.ts"
 trap 'rm -rf "$outdir"' EXIT
 
-# Bin name is `better-auth` (from the pinned @better-auth/cli devDependency).
-pnpm exec better-auth generate --config scripts/auth-schema-config.ts --output "$out" --yes >/dev/null
+# Bin name is `auth` (from the pinned `auth` devDependency, Better Auth's own version).
+pnpm exec auth generate --config scripts/auth-schema-config.ts --output "$out" --yes >/dev/null
 
 # The snapshot is committed prettier-formatted (repo-wide format:check);
 # normalize the CLI output the same way — explicit config, because the temp

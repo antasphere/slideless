@@ -578,7 +578,7 @@ test("the invitation page accepts on the person's own act only", async ({ page, 
         // navigation to the url would reload this very page, whose mount
         // TAKES the mark, and the read below would find none.
         await anon.route(
-          (url) => url.pathname === '/api/v1/auth/sign-in/oauth2',
+          (url) => url.pathname === '/api/v1/auth/sign-in/social',
           async (route) => {
             signIns.push(route.request().postData() ?? '');
             await route.fulfill({ status: 200, json: { url: INVITE_PATH, redirect: false } });
@@ -593,7 +593,7 @@ test("the invitation page accepts on the person's own act only", async ({ page, 
         const acceptsBefore = accepts.length;
         const before = Date.now();
         const signInCall = anon.waitForRequest(
-          (r) => new URL(r.url()).pathname === '/api/v1/auth/sign-in/oauth2'
+          (r) => new URL(r.url()).pathname === '/api/v1/auth/sign-in/social'
         );
         await hubButton.click();
         await signInCall;

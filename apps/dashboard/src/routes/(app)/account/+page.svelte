@@ -124,7 +124,15 @@
       const { data: res, error: err } = await authClient.twoFactor.enable({
         password: enablePassword
       });
-      if (err || !res) {
+      if (err?.code === 'TOTP_ALREADY_ENABLED') {
+        // Enabled since this page was loaded, in another tab: say so, and
+        // never read this 400 as a wrong password.
+        twoFactorEnabled = true;
+        enablePassword = '';
+        return;
+      }
+      // `method` tells the two answers apart; the server offers no other.
+      if (err || !res || res.method !== 'totp') {
         twoFaError =
           err?.status === 400
             ? t('account.errorWrongPassword')
@@ -215,8 +223,8 @@
   );
 
   async function reauthThroughHub() {
-    const { error: err } = await authClient.signIn.oauth2({
-      providerId: 'antasphere',
+    const { error: err } = await authClient.signIn.social({
+      provider: 'antasphere',
       callbackURL: '/account?reauth=delete',
       errorCallbackURL: '/account'
     });
