@@ -36,19 +36,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
-<<<<<<< HEAD
-    "@antasphere/chassis-cli": "2.3.1",
-    "@antasphere/chassis-contract": "2.3.1",
-    "@antasphere/chassis-sdk": "2.3.1",
-||||||| d6b2b00
-    "@antasphere/chassis-cli": "2.2.0",
-    "@antasphere/chassis-contract": "2.2.0",
-    "@antasphere/chassis-sdk": "2.2.0",
-=======
     "@antasphere/chassis-cli": "3.0.0",
     "@antasphere/chassis-contract": "3.0.0",
     "@antasphere/chassis-sdk": "3.0.0",
->>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
     "@antasphere/cli-core": "^0.8.0",
     "@slideless/contract": "workspace:*",
     "@slideless/sdk": "workspace:*",

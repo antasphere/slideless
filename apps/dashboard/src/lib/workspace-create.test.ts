@@ -121,13 +121,7 @@ describe('startFreshSignIn', () => {
     }, '/decks?x=1');
     expect(started).toBe(true);
     expect(calls).toEqual([
-<<<<<<< HEAD
-      { providerId: 'antasphere', callbackURL: '/decks?x=1', errorCallbackURL: '/login' }
-||||||| d6b2b00
-      { providerId: 'antasphere', callbackURL: '/items?x=1', errorCallbackURL: '/login' }
-=======
-      { provider: 'antasphere', callbackURL: '/items?x=1', errorCallbackURL: '/login' }
->>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
+      { provider: 'antasphere', callbackURL: '/decks?x=1', errorCallbackURL: '/login' }
     ]);
   });
 

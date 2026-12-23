@@ -33,27 +33,8 @@ overrides:
   nodemailer@9: '>=10.0.6'
   nanoid@5: '>=5.1.16'
   postcss@8: '>=8.5.18'
-<<<<<<< HEAD
   # CVE-2026-137197 and CVE-2026-137198 (cross-spawn < 7.1.1 and < 7.1.0, HIGH, Windows only), and CVE-2026-137199
   # (< 7.1.0, CRITICAL, Windows only): they refused the 0.16.0 release on 2026-12-19. The fix Hiring and Exos took
   # (PRDCT-5814), pinned to the exact version: a range override here made pnpm re-pick Better Auth's peers (better-call,
   # better-fetch).
   'cross-spawn@7.0.6': '7.1.2'
-||||||| d6b2b00
-  proxy-addr@2: '>=2.0.8'
-  # CVE-2026-111181 (body-parser >= 2.0.0 < 2.4.0, HIGH): reached through the MCP SDK's express; 2026-10-28.
-  'body-parser@2': '>=2.4.0'
-  # One MCP SDK in the tree, the chassis's (1.0.2 depends on 1.32.1, past CVE-2026-104850); the tool's own
-  # 1.29.0 declaration is never edited in a tool, so the override moves the resolution
-  '@modelcontextprotocol/sdk': '1.32.1'
-=======
-  proxy-addr@2: '>=2.0.8'
-  # CVE-2026-111181 (body-parser >= 2.0.0 < 2.4.0, HIGH): reached through the MCP SDK's express; 2026-10-28.
-  'body-parser@2': '>=2.4.0'
-  # CVE-2026-137199 (CRITICAL), -137197 and -137198 (HIGH), cross-spawn < 7.1.1: reached through the MCP SDK,
-  # Windows only, and the release scan refuses it all the same; 2026-12-23.
-  'cross-spawn@7': '^7.1.1'
-  # One MCP SDK in the tree, the chassis's (1.0.2 depends on 1.32.1, past CVE-2026-104850); the tool's own
-  # 1.29.0 declaration is never edited in a tool, so the override moves the resolution
-  '@modelcontextprotocol/sdk': '1.32.1'
->>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3

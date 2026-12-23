@@ -21,14 +21,8 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-<<<<<<< HEAD
-    "@antasphere/chassis-contract": "2.3.1",
-    "@cfworker/json-schema": "4.1.1",
-||||||| d6b2b00
-    "@antasphere/chassis-contract": "2.2.0",
-=======
     "@antasphere/chassis-contract": "3.0.0",
->>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
+    "@cfworker/json-schema": "4.1.1",
     "@hono/zod-openapi": "^1.4.0",
     "safe-regex2": "5.1.2",
     "zod": "^4.6.6"

@@ -123,7 +123,6 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'Returns { user: { id, email, name }, workspace, role, via, scopes, workspaces }. ' +
     'Everything done through this server happens as this user. (Alias of slideless_whoami.)',
   slideless_list_project_members:
-<<<<<<< HEAD
     "List a project's members and what each of them may do. Roles, each containing the one before " +
     'it: `viewer` reads the project and what is linked to it; `editor` may also write what is ' +
     'linked to it; `manager` may also rename the project, archive it, and manage its members. An ' +
@@ -136,20 +135,6 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'server keeps it and its role, and it is neither changed nor removed here. Returns { ' +
     'members, nextCursor }; pass a person’s `userId` to the tools that change or remove a member, ' +
     'a team’s `teamId` to slideless_set_project_team_role and slideless_remove_project_team.',
-||||||| d6b2b00
-    "List a project's members and what each of them may do. Roles, each containing the one before it: " +
-    '`viewer` reads the project and what is linked to it; `editor` may also write what is linked to it; ' +
-    '`manager` may also rename the project, archive it, and manage its members. An organization owner or ' +
-    'admin acts as a manager on every project. A member is a person or a team, told apart by `kind`: a ' +
-    'person entry is { kind: "person", userId, email, name, role, addedBy, createdAt }, a team entry ' +
-    '{ kind: "team", teamId, slug, name, membersCount, hubTeamId, role, addedBy, createdAt }, and every ' +
-    'member of a team holds the team\u2019s role; a person\u2019s effective role is the highest of their own ' +
-    'entry and their teams\u2019. Returns { members, nextCursor }; pass a person\u2019s `userId` to the tools ' +
-    'that change or remove a member, a team\u2019s `teamId` to slideless_set_project_team_role and ' +
-    'slideless_remove_project_team.',
-=======
-    'List a project\'s members and what each of them may do. Roles, each containing the one before it: `viewer` reads the project and what is linked to it; `editor` may also write what is linked to it; `manager` may also rename the project, archive it, and manage its members. An organization owner or admin acts as a manager on every project. A member is a person or a team, told apart by `kind`: a person entry is { kind: "person", userId, email, name, role, addedBy, createdAt }, a team entry { kind: "team", teamId, slug, name, membersCount, hubTeamId, role, managed, addedBy, createdAt }, and every member of a team holds the team’s role; a person’s effective role is the highest of their own entry and their teams’. A team entry with `managed: true` is the project’s own team on the Antasphere account site: the server keeps it and its role, and it is neither changed nor removed here. Returns { members, nextCursor }; pass a person’s `userId` to the tools that change or remove a member, a team’s `teamId` to slideless_set_project_team_role and slideless_remove_project_team.',
->>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
   slideless_add_project_member:
     'Put one of the organization’s own members on a project, with a role — confirm with the user ' +
     'first. Needs the manager role on the project. Roles, each containing the one before it: ' +
@@ -162,7 +147,6 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'Exactly one of `userId`, `email` or `teamId`. Returns the new project member, a person or a ' +
     'team entry.',
   slideless_list_teams:
-<<<<<<< HEAD
     'List the teams of an organization, newest first. A team is a named group of the ' +
     'organization’s own members (for example "Design" or "Sales"). A team can be put on a project ' +
     'with a role, and every member of the team then holds that role on the project. In an ' +
@@ -177,22 +161,6 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     'as `teamId` to slideless_list_team_members or slideless_add_project_member. When nextCursor ' +
     'is non-null, call again with cursor set to it.',
   // The webhook tools (PRDCT-3482), the chassis's, between the team reads and the deck set.
-||||||| d6b2b00
-    'List the teams of an organization, newest first. A team is a named group of the organization\u2019s own ' +
-    'members (for example "Design" or "Sales"). A team can be put on a project with a role, and every ' +
-    'member of the team then holds that role on the project. In an organization managed by the Antasphere ' +
-    'account site, the teams come from there and are read-only here. Creating a team or adding people to ' +
-    'one is done by a person on the People page, or on the Antasphere account site for an organization it ' +
-    'manages, never through these tools. Returns { teams: [{ id, slug, name, membersCount, isMember, ' +
-    'hubTeamId, createdAt, updatedAt }], nextCursor } \u2014 `isMember` says whether YOU are in the team, and ' +
-    '`hubTeamId` is set when the team comes from the Antasphere account site. Pass a team `id` as `teamId` ' +
-    'to slideless_list_team_members or slideless_add_project_member. When nextCursor is non-null, call again ' +
-    'with cursor set to it.',
-  // The webhook tools (chassis 1.2.0), the chassis's, between the team reads and the item set.
-=======
-    'List the teams of an organization, newest first. A team is a named group of the organization’s own members (for example "Design" or "Sales"). A team can be put on a project with a role, and every member of the team then holds that role on the project. In an organization managed by the Antasphere account site, the teams come from there and are read-only here. Creating a team or adding people to one is done by a person on the People page, or on the Antasphere account site for an organization it manages, never through these tools. Returns { teams: [{ id, slug, name, kind, projectKey, membersCount, isMember, hubTeamId, createdAt, updatedAt }], nextCursor } — `isMember` says whether YOU are in the team, and `hubTeamId` is set when the team comes from the Antasphere account site. `kind` is "project" for the team of one project, whose slug is `projectKey`; a project here that is bound to such a team carries the team’s `hubTeamId` as its own `hubTeamId`. Pass a team `id` as `teamId` to slideless_list_team_members or slideless_add_project_member. When nextCursor is non-null, call again with cursor set to it.',
-  // The webhook tools (chassis 1.2.0), the chassis's, between the team reads and the item set.
->>>>>>> 739bd4b7b5841036e05072903bac1ce3de0632d3
   slideless_webhook_events:
     'The event catalog of this instance: every event type it delivers to webhooks. A webhook is a URL an organization registers to be told, by a signed HTTP POST, when something happens (for example `thing.created`). Returns { subjects: [{ key, field, description }], events: [{ type, description, subjects, schema }] } — `subjects` are what an event is about (the key a filter uses, and the field of the envelope’s `subjects` its value is written under: one id or a list of ids), `schema` is the JSON Schema of the event’s `data`. Each entry of `events` is an exact event type (`thing.created`), a family (`thing.*`) or everything (`*`). Read this before slideless_create_webhook. Every member may read it.',
   slideless_create_webhook:
