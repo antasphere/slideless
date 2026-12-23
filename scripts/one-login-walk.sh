@@ -272,11 +272,11 @@ hk_login() { run_login "$MAIL" "$1" "hackathon login --email $1 --json" node "$H
 # hub session.
 sso_session() { # tool_base jar
   local initiate authz location cb
-  initiate=$("${CURL[@]}" -c "$2" -X POST "$1/api/v1/auth/sign-in/oauth2" -H 'content-type: application/json' -d '{"providerId":"antasphere","callbackURL":"/"}')
+  initiate=$("${CURL[@]}" -c "$2" -X POST "$1/api/v1/auth/sign-in/social" -H 'content-type: application/json' -d '{"provider":"antasphere","callbackURL":"/"}')
   authz=$(echo "$initiate" | jq -r '.url // empty')
   [ -n "$authz" ] || fail "$1 answered no authorize URL: $initiate"
   location=$("${CURL[@]}" -b "$HUB_JAR" -o /dev/null -w '%{redirect_url}' "$authz")
-  case "$location" in "$1/api/v1/auth/oauth2/callback/antasphere?"*code=*) ;; *) fail "authorize at the hub did not redirect to $1 with a code: $location" ;; esac
+  case "$location" in "$1/api/v1/auth/callback/antasphere?"*code=*) ;; *) fail "authorize at the hub did not redirect to $1 with a code: $location" ;; esac
   cb=$("${CURL[@]}" -b "$2" -c "$2" -o /dev/null -w '%{http_code}' "$location")
   [ "$cb" = 302 ] || fail "$1 callback answered $cb"
 }

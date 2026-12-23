@@ -110,8 +110,8 @@
     error = null;
     loading = true;
     try {
-      const { error: err } = await authClient.signIn.oauth2({
-        providerId: 'antasphere',
+      const { error: err } = await authClient.signIn.social({
+        provider: 'antasphere',
         callbackURL: `/collab/${token}`,
         errorCallbackURL: `/collab/${token}`
       });
