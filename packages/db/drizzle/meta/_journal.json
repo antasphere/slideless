@@ -407,6 +407,13 @@
       "when": 1797903507081,
       "tag": "0057_project_team_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798061674606,
+      "tag": "0058_better_auth_1_7",
+      "breakpoints": true
     }
   ]
 }

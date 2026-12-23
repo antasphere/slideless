@@ -68,7 +68,9 @@ deploys) + `dev` (day-to-day work).
   schema is answered by regenerating `apps/server/scripts/auth-schema.snapshot.ts` from the installed
   `@antasphere/chassis-db/src/auth-schema.ts` (`drift:check` says so) and writing the matching
   migration as the next entry of `packages/db/drizzle`; a bump that adds a chassis table lands its
-  migration the same way; the baseline is never edited.
+  migration the same way; the baseline is never edited. `0058_better_auth_1_7.sql` is the one entry
+  whose text is the chassis's own file rather than the generated one: the same statements, repeatable, so it
+  runs again after a rollback that removed its journal row.
 - The `connections` slot (chassis 1.6.0, PRDCT-3773): every source the tool receives signed deliveries
   from or holds a key to read, declared once (a key, a name, a kind, a verifier, the fields, a handler, a
   probe), the secret kept sealed by the chassis and read by a sync through `core.connections`. Slideless
