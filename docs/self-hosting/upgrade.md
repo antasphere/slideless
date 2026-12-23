@@ -60,13 +60,15 @@ taken before the upgrade, with the previous version still pinned; what was writt
 since that backup is lost:
 
 ```bash
-./scripts/restore.sh <STAMP>
+BACKUP_PASSPHRASE=… ./scripts/restore.sh <STAMP>   # the passphrase the backup was made with
 ```
 
 **One migration can be stepped back without a restore**: the one that brings
 the sign-in library to Better Auth 1.7 (`0058_better_auth_1_7`). It only adds tables
-and columns, which the version just before it ignores, and it can run twice. Pin
-that version in `.env`, take a backup, stop the app and look at the last migrations:
+and columns, which 0.17.0 ignores, and it can run twice. This works for going back to
+**0.17.0 only**: an older version does not know the migration before it either, so going
+back further takes the backup. Pin 0.17.0 in `.env`, take a backup, stop the app and look at the
+last migrations:
 
 ```bash
 docker compose stop app
@@ -75,7 +77,7 @@ docker compose exec -T db psql -U slideless -d slideless -c \
 ```
 
 The first line must read `1798061674606`. If it reads anything else, stop here and
-restore the backup. If it does, remove that one row and start the previous version:
+restore the backup. If it does, remove that one row and start 0.17.0:
 
 ```bash
 docker compose exec -T db psql -U slideless -d slideless -c \
