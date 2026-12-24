@@ -20,7 +20,7 @@ describe('startCollabSignIn', () => {
   });
 
   it('is the one way the invitation page starts it, with the token of its own address', () => {
-    const page = readFileSync(new URL('../routes/collab/[token]/+page.svelte', import.meta.url), 'utf8');
+    const page = readFileSync(new URL('../../routes/collab/[token]/+page.svelte', import.meta.url), 'utf8');
     expect(page).toMatch(
       /startCollabSignIn\(\s*\(options\) => authClient\.signIn\.social\(options\),\s*token\s*\)/
     );

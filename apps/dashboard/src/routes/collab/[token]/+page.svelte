@@ -14,7 +14,7 @@
   import { authClient, isTwoFactorRedirect } from '$lib/auth-client';
   import NameFields from '$lib/components/shared/NameFields.svelte';
   import { joinPersonName } from '$lib/person-name';
-  import { startCollabSignIn } from '$lib/collab-sign-in';
+  import { startCollabSignIn } from '$lib/tool/collab-sign-in';
   import { t } from '$lib/i18n';
   import type { CollaboratorClaimed } from '@slideless/contract';
 

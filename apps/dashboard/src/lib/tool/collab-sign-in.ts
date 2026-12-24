@@ -1,4 +1,4 @@
-import type { StartOauth2 } from './workspace-create';
+import type { StartOauth2 } from '$lib/workspace-create';
 
 /**
  * "Sign in with Antasphere" from a deck invitation: through the account site
