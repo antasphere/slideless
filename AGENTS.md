@@ -68,7 +68,9 @@ deploys) + `dev` (day-to-day work).
   schema is answered by regenerating `apps/server/scripts/auth-schema.snapshot.ts` from the installed
   `@antasphere/chassis-db/src/auth-schema.ts` (`drift:check` says so) and writing the matching
   migration as the next entry of `packages/db/drizzle`; a bump that adds a chassis table lands its
-  migration the same way; the baseline is never edited.
+  migration the same way; the baseline is never edited. `0058_better_auth_1_7.sql` is the one entry
+  whose text is the chassis's own file rather than the generated one: the same statements, repeatable, so it
+  runs again after a rollback that removed its journal row.
 - The `connections` slot (chassis 1.6.0, PRDCT-3773): every source the tool receives signed deliveries
   from or holds a key to read, declared once (a key, a name, a kind, a verifier, the fields, a handler, a
   probe), the secret kept sealed by the chassis and read by a sync through `core.connections`. Slideless
@@ -293,8 +295,10 @@ or name>` (`<PREFIX>_ORG`) beside `--workspace` (both = usage error), nothing sa
   are untouched; oss keeps OTP login + CLI mint unchanged. **The Google social provider is the
   third non-SSO session entrance and is closed the same way**: `socialProviders.google` is
   registered only when NOT cloud (`!hubSso` in `@antasphere/chassis-server/src/identity/better-auth.ts`), so a cloud instance
-  with `GOOGLE_CLIENT_ID`/`SECRET` set still leaves `/sign-in/social` unregistered (404
-  `PROVIDER_NOT_FOUND`) — by construction, not by leaving the env unset. Rule: no non-SSO
+  with `GOOGLE_CLIENT_ID`/`SECRET` set still answers `/sign-in/social {provider: "google"}` with 404
+  `PROVIDER_NOT_FOUND` — by construction, not by leaving the env unset. The route itself is live there: the
+  hub's own start goes through it (`{provider: "antasphere"}`, Better Auth 1.7), and the chassis refuses its
+  `idToken` form for the hub and drops every parameter a caller adds but `prompt=none`. Rule: no non-SSO
   session entrance on cloud except the break-glass `/sign-in/email`; oss keeps Google social
   when configured.
 - **No route ever hands a caller a PROVIDER GRANT, on either edition (PRDCT-1354, AUTH-3/AUTH-7)**:
@@ -793,7 +797,8 @@ under that folder is published; keep it out of this repo.
   already hit (inherited from the template) and why the current shapes exist.
 - **TEMPLATE-FEEDBACK.md** — friction/improvement ideas that concern the upstream
   platform-template. Never fix the template from here; append to this backlog instead.
-- **internal/decisions/** — ADRs: version pins (001, the exact-pinned Better Auth trio), MCP transport
+- **internal/decisions/** — ADRs: version pins (001, the exact-pinned Better Auth trio:
+  `better-auth`, `@better-auth/oauth-provider` and the schema generator `auth`, one version since 1.7), MCP transport
   (002), OIDC client deferral (003), pgvector (004), auth-surface + metrics defaults (005).
 - **internal/production-readiness.md** — the honest gap list and roadmap.
 - **internal/backup-and-data-sovereignty.md** — deferred design note: why durable backups must stay

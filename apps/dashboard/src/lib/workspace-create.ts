@@ -84,7 +84,7 @@ export function newIdempotencyKey(): string {
 
 /** The one call the control needs from the auth client (injected: the tests run under node). */
 export type StartOauth2 = (options: {
-  providerId: string;
+  provider: string;
   callbackURL: string;
   errorCallbackURL: string;
 }) => Promise<{ error?: unknown } | undefined>;
@@ -101,7 +101,7 @@ export type StartOauth2 = (options: {
 export async function startFreshSignIn(oauth2: StartOauth2, returnTo: string): Promise<boolean> {
   try {
     const result = await oauth2({
-      providerId: 'antasphere',
+      provider: 'antasphere',
       callbackURL: safeNext(returnTo),
       // A refused sign-in lands on the login page with its ?error=<code>.
       errorCallbackURL: '/login'

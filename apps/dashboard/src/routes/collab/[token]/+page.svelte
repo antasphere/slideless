@@ -14,6 +14,7 @@
   import { authClient, isTwoFactorRedirect } from '$lib/auth-client';
   import NameFields from '$lib/components/shared/NameFields.svelte';
   import { joinPersonName } from '$lib/person-name';
+  import { startCollabSignIn } from '$lib/tool/collab-sign-in';
   import { t } from '$lib/i18n';
   import type { CollaboratorClaimed } from '@slideless/contract';
 
@@ -110,11 +111,7 @@
     error = null;
     loading = true;
     try {
-      const { error: err } = await authClient.signIn.oauth2({
-        providerId: 'antasphere',
-        callbackURL: `/collab/${token}`,
-        errorCallbackURL: `/collab/${token}`
-      });
+      const { error: err } = await startCollabSignIn((options) => authClient.signIn.social(options), token);
       if (err) {
         loading = false;
         error = err.message || t('collab.errorSignInFailed');

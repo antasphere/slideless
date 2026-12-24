@@ -38,7 +38,7 @@ pnpm format                            # prettier --write (CI runs format:check,
 ## Better Auth schema drift guard
 
 CI runs `pnpm --filter @slideless/server drift:check`, which regenerates the
-auth schema with the pinned `@better-auth/cli` and diffs it against the
+auth schema with the pinned `auth` generator and diffs it against the
 committed snapshot. Any Better Auth config change that alters the schema
 (new plugin, changed table shape) therefore requires, in the same PR:
 
@@ -55,8 +55,8 @@ normalization of the diff).
 
 ## Version pins
 
-The `better-auth` / `@better-auth/oauth-provider` / `@better-auth/cli` trio
-is exact-pinned.
+The `better-auth` / `@better-auth/oauth-provider` / `auth` trio is one version,
+exact-pinned.
 **Never bump one of them in isolation** — the oauth-provider peer conflict
 breaks installs and the drift guard fails CI. Bump all three together with
 the drift and integration suites green, or not at all. Dependabot is

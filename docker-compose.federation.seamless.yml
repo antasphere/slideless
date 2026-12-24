@@ -42,7 +42,7 @@ services:
       # Twin of the base registry entry, extended with the seamless fields:
       # launchUrl (the /verified "Continue to <tool>" CTA target) and
       # postLogoutRedirectUris (RP-initiated logout landing).
-      - 'TOOL_REGISTRY=[{"slug":"slideless-cloud","name":"Slideless (federation dev)","resourceUrl":"http://slideless.ant.localhost:3310/mcp","redirectUris":["http://slideless.ant.localhost:3310/api/v1/auth/oauth2/callback/antasphere"],"clientId":"tool-slideless-cloud","clientSecret":"federation-dev-client-secret-0001","launchUrl":"http://slideless.ant.localhost:3310","postLogoutRedirectUris":["http://slideless.ant.localhost:3310/login?signed_out=1"]}]'
+      - 'TOOL_REGISTRY=[{"slug":"slideless-cloud","name":"Slideless (federation dev)","resourceUrl":"http://slideless.ant.localhost:3310/mcp","redirectUris":["http://slideless.ant.localhost:3310/api/v1/auth/callback/antasphere","http://slideless.ant.localhost:3310/api/v1/auth/oauth2/callback/antasphere"],"clientId":"tool-slideless-cloud","clientSecret":"federation-dev-client-secret-0001","launchUrl":"http://slideless.ant.localhost:3310","postLogoutRedirectUris":["http://slideless.ant.localhost:3310/login?signed_out=1"]}]'
 
   app:
     networks:

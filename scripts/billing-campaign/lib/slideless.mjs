@@ -64,10 +64,10 @@ export class Slideless {
     const initiate = await this.must(
       null,
       'POST',
-      '/auth/sign-in/oauth2',
-      { providerId: 'antasphere', callbackURL: '/' },
+      '/auth/sign-in/social',
+      { provider: 'antasphere', callbackURL: '/' },
       200,
-      'sign-in/oauth2'
+      'sign-in/social'
     );
     const authz = new URL(initiate.url);
     // A browser gets a 302; a caller accepting JSON gets 200 `{ redirect: true, url }`. Both are read.
@@ -78,7 +78,7 @@ export class Slideless {
     });
     const location = hop.headers.location ?? (hop.json?.redirect ? hop.json.url : '') ?? '';
     if (
-      !location.startsWith(`${this.cfg.sl.base}/api/v1/auth/oauth2/callback/antasphere?`) ||
+      !location.startsWith(`${this.cfg.sl.base}/api/v1/auth/callback/antasphere?`) ||
       !location.includes('code=')
     ) {
       throw new CampaignError('the hub did not redirect to the Slideless callback with a code', {

@@ -86,8 +86,10 @@ services:
       - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
       - STRIPE_TEST_CLOCKS=${STRIPE_TEST_CLOCKS:-false}
       # Seeds the Slideless cloud tool client at boot (idempotent upsert).
-      # Dev twin of the production recipe in internal/federation.md.
-      - 'TOOL_REGISTRY=[{"slug":"slideless-cloud","name":"Slideless (federation dev)","resourceUrl":"http://slideless.localhost:${FEDERATION_SL_PORT:-3310}/mcp","redirectUris":["http://slideless.localhost:${FEDERATION_SL_PORT:-3310}/api/v1/auth/oauth2/callback/antasphere"],"clientId":"tool-slideless-cloud","clientSecret":"federation-dev-client-secret-0001"}]'
+      # Dev twin of the production recipe in internal/federation.md. Both return
+      # addresses: the one the tool uses since chassis 3.0.0 and the one before it.
+      # A hub on Better Auth 1.7 adds the missing one itself, an older hub does not.
+      - 'TOOL_REGISTRY=[{"slug":"slideless-cloud","name":"Slideless (federation dev)","resourceUrl":"http://slideless.localhost:${FEDERATION_SL_PORT:-3310}/mcp","redirectUris":["http://slideless.localhost:${FEDERATION_SL_PORT:-3310}/api/v1/auth/callback/antasphere","http://slideless.localhost:${FEDERATION_SL_PORT:-3310}/api/v1/auth/oauth2/callback/antasphere"],"clientId":"tool-slideless-cloud","clientSecret":"federation-dev-client-secret-0001"}]'
     ports:
       - '127.0.0.1:${FEDERATION_HUB_PORT:-3300}:${FEDERATION_HUB_PORT:-3300}'
     read_only: true
