@@ -96,6 +96,9 @@ jobs:
       # no conflict marker, no squashed sync), and every script runs when reached through a linked path.
       - run: pnpm fork:check
       - run: node --test scripts/entry-checks.test.mjs scripts/check-fork.test.mjs
+      # The last step of a release, run over stand-ins (PRDCT-7135): the announce step's own lines ask
+      # for a token made for this release alone, and exactly one way of announcing runs.
+      - run: node --test scripts/announce-step.test.mjs
       # The renderer's real-Chromium unit cases (apps/renderer/test) run
       # against this headless shell; without it they skip, saying why.
       - run: pnpm --filter @slideless/renderer exec playwright-core install --with-deps chromium-headless-shell
