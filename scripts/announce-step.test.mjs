@@ -12,8 +12,10 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -134,6 +136,8 @@ case "$url" in
   */announce)
     n="$(($(cat "$FAKE_DIR/count" 2>/dev/null || echo 0) + 1))"; echo "$n" >"$FAKE_DIR/count"
     printf '%s\\n' "$url" >>"$FAKE_DIR/announce-urls"
+    # How many times the step's own log masked a value before this call was made.
+    grep -c '^::add-mask::' "$FAKE_DIR/log" >>"$FAKE_DIR/masked"
     cp "$data" "$FAKE_DIR/body-$n"
     # No answer: as the real curl, the status written is 000 and the exit is not zero.
     [ -f "$FAKE_DIR/answer-$n.status" ] || { printf 000; echo "curl: (7) stand-in down" >&2; exit 7; }
@@ -166,12 +170,21 @@ esac
       ...change
     };
     for (const name of Object.keys(env)) if (env[name] === undefined) delete env[name];
-    const result = spawnSync('bash', ['-c', announce.script], { cwd: root, env, encoding: 'utf8' });
+    // The step's two outputs go to one file as they are written, so the stand-in can read what the
+    // log already held when each call was made.
+    const log = openSync(join(work, 'log'), 'a');
+    const result = spawnSync('bash', ['-c', announce.script], {
+      cwd: root,
+      env,
+      stdio: ['ignore', log, log]
+    });
+    closeSync(log);
     const lines = (name) =>
       existsSync(join(work, name)) ? readFileSync(join(work, name), 'utf8').trim().split('\n') : [];
     return {
       status: result.status,
-      output: `${result.stdout}${result.stderr}`,
+      output: readFileSync(join(work, 'log'), 'utf8'),
+      masked: lines('masked'),
       audiences: lines('token-urls').map((url) => new URL(url).searchParams.get('audience')),
       calls: lines('announce-urls'),
       bodies: readdirSync(work)
@@ -211,7 +224,14 @@ test('asks for a token made for this release alone and sends it with the commit 
     /^Announced `invented-published` for a1b2c3d \(\d+\.\d+\.\d+\) through the release announcer$/
   );
   assert.deepEqual(ran.left, [], 'the file that held the token is removed');
-  // The token is masked before anything else is done with it, and is on no other line of the log.
+  // The token is masked once, is on no other line of the log, and was masked already when the one
+  // call that carries it was made. In the step's own lines the mask is the first thing done with it
+  // after it is read and found not empty: before it is exported, written to a file or sent.
+  assert.deepEqual(ran.masked, ['1']);
+  const uses = announce.script.split('\n').filter((line) => /(^|[^_A-Z])TOKEN\b/.test(line));
+  assert.match(uses[0], /^TOKEN="\$\(curl /);
+  assert.match(uses[1], /^\[ -n "\$TOKEN" \] \|\| /);
+  assert.equal(uses[2], 'echo "::add-mask::${TOKEN}"');
   const lines = ran.output.split('\n');
   assert.equal(lines.filter((line) => line === `::add-mask::${TOKEN}`).length, 1, ran.output);
   assert.deepEqual(
@@ -232,6 +252,7 @@ test('tries again on 503, 429 and no answer, with the same token, four times at 
   assert.equal(later.status, 0, later.output);
   assert.equal(later.calls.length, 3);
   assert.deepEqual(later.sleeps, ['20', '20']);
+  assert.deepEqual(later.masked, ['1', '1', '1'], 'masked before each attempt');
   assert.equal(later.audiences.length, 1, 'one token for every attempt');
   assert.deepEqual(new Set(later.bodies.map((body) => body.token)), new Set([TOKEN]));
 
