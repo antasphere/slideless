@@ -198,6 +198,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # the last step shows the release announcer this run's own identity token (PRDCT-7130)
     steps:
       - uses: actions/checkout@v4
       # The version is intrinsic (PRDCT-1844): the image bakes it in from
@@ -327,8 +328,61 @@ jobs:
       # GitHub App (contents: write, installed on the fleet repository alone): its key
       # never expires, and each run mints a one-hour token from it — the same shape as
       # the docs-sync app in docs-notify.yml.
+      # The products' announcer (PRDCT-7135): the instance of the release announcer that announces to
+      # antasphere/infra. The step below is the tool template's, word for word, plus the renderer:
+      # a release here builds two images, so the token's audience names the digest of both (the
+      # app's, then `renderer-sha256-` and the renderer's) and the announcer puts both in the event.
+      # Announce the release through the release announcer (PRDCT-7130), when the repository
+      # variable RELEASE_ANNOUNCER_URL names it. No key is stored here for that: the step asks
+      # GitHub for this run's own identity token, made for the announcer alone (its audience is
+      # the announcer's address, then the version and the image's digest), and sends it. The
+      # announcer, a keyholder that alone can sign as the App installed on the roll repository,
+      # checks the token and its own list, and sends the one event of THIS repository, with the
+      # commit GitHub put in the token: this workflow names neither the event nor the roll
+      # repository, and could not announce another tool's release. An answer of 503 or 429 is
+      # tried again (the same token sent twice announces the same thing); any other refusal
+      # fails the release at its last step, with the image published and not rolled, and says why.
+      # With the variable empty the two steps below run instead, as before.
+      - name: Announce the release
+        if: github.ref == 'refs/heads/prod' && vars.RELEASE_ANNOUNCER_URL != ''
+        env:
+          ANNOUNCER_URL: ${{ vars.RELEASE_ANNOUNCER_URL }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          RENDERER_DIGEST: ${{ steps.renderer-build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          url="${ANNOUNCER_URL%/}"
+          [[ "$url" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$ ]] || { echo "::error::RELEASE_ANNOUNCER_URL is not an https address"; exit 1; }
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the build answered no image digest ('${IMAGE_DIGEST}')"; exit 1; }
+          [[ "$RENDERER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::the build answered no renderer digest ('${RENDERER_DIGEST}')"; exit 1; }
+          version="$(node -p "require('./apps/server/package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::the version '${version}' is not X.Y.Z"; exit 1; }
+          [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || { echo "::error::this job cannot ask for its identity token: it needs the permission id-token: write"; exit 1; }
+          audience="${url}/${version}/sha256-${IMAGE_DIGEST#sha256:}/renderer-sha256-${RENDERER_DIGEST#sha256:}"
+          TOKEN="$(curl -sS --fail --retry 3 --max-time 30 -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=$(jq -rn --arg a "$audience" '$a | @uri')" | jq -r '.value // empty')"
+          [ -n "$TOKEN" ] || { echo "::error::GitHub gave no identity token for this run"; exit 1; }
+          echo "::add-mask::${TOKEN}"
+          export TOKEN
+          SUBJECT="$(git log -1 --format=%s)" jq -n '{token: env.TOKEN, subject: env.SUBJECT}' > "$RUNNER_TEMP/announce.json"
+          status=000
+          for attempt in 1 2 3 4; do
+            status="$(curl -sS -o "$RUNNER_TEMP/announced.json" -w '%{http_code}' --max-time 90 -X POST \
+              -H 'content-type: application/json' --data-binary "@$RUNNER_TEMP/announce.json" "${url}/announce" || true)"
+            case "$status" in
+              503 | 429 | 000) echo "the announcer answered ${status} (attempt ${attempt} of 4)"; if [ "$attempt" != 4 ]; then sleep 20; fi ;;
+              *) break ;;
+            esac
+          done
+          rm -f "$RUNNER_TEMP/announce.json"
+          said() { jq -r "$1 // empty" "$RUNNER_TEMP/announced.json" 2>/dev/null | tr -d '\r\n' | cut -c1-300; }
+          if [ "$status" != 200 ] || [ "$(said .outcome)" != announced ]; then
+            echo "::error::the release announcer did not announce this release (answer ${status}, $(said .code)): $(said .reason) The image is published; roll it by hand from the roll repository once this is fixed."
+            exit 1
+          fi
+          echo "Announced \`$(said .event)\` for ${GITHUB_SHA:0:7} (${version}) through the release announcer" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/create-github-app-token@v1
-        if: github.ref == 'refs/heads/prod'
+        if: github.ref == 'refs/heads/prod' && vars.RELEASE_ANNOUNCER_URL == ''
         id: fleet
         with:
           app-id: ${{ secrets.FLEET_DISPATCH_APP_ID }}
@@ -336,7 +390,7 @@ jobs:
           owner: antasphere
           repositories: infra
       - name: Dispatch the fleet roll
-        if: github.ref == 'refs/heads/prod'
+        if: github.ref == 'refs/heads/prod' && vars.RELEASE_ANNOUNCER_URL == ''
         env:
           GH_TOKEN: ${{ steps.fleet.outputs.token }}
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
