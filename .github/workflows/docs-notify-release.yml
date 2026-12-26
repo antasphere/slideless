@@ -11,7 +11,8 @@ jobs:
   notify:
     # The repository variable DOCS_NOTIFY=off stops this wake-up (PRDCT-7135): the docs site then
     # reads this repository on its own schedule, every 15 minutes, and this repository needs no key
-    # of the docs-sync App. Unset, or any other value, the job runs as before.
+    # of the docs-sync App. GitHub compares without regard to case, so OFF or Off stops it too.
+    # Unset, or any other value, the job runs as before.
     if: vars.DOCS_NOTIFY != 'off'
     runs-on: ubuntu-latest
     steps:

@@ -76,6 +76,16 @@ test('for any value of RELEASE_ANNOUNCER_URL exactly one way of announcing runs'
   assert.equal(workflow.split('RELEASE_ANNOUNCER_URL !=').length - 1, 1);
 });
 
+test('a run started by hand announces nothing, in either way', () => {
+  // Where the workflow can be started by hand, each of the three steps asks for a push by name:
+  // a hand run on `prod` builds the image and stops there. Where it cannot, the branch is enough.
+  const byHand = /^ {2}workflow_dispatch:/m.test(workflow);
+  for (const condition of [announce.condition, tokenStep.condition, dispatch.condition]) {
+    assert.equal(condition.startsWith("github.event_name == 'push' && "), byHand, condition);
+    assert.equal(condition.split('github.event_name').length - 1, byHand ? 1 : 0, condition);
+  }
+});
+
 test('the old steps still hold the stored key and name no announcer; the new step holds no secret', () => {
   assert.ok(announce.at < tokenStep.at && tokenStep.at < dispatch.at);
   assert.ok(!announce.text.includes('secrets.'), 'the announce step reads no secret');
@@ -201,6 +211,13 @@ test('asks for a token made for this release alone and sends it with the commit 
     /^Announced `invented-published` for a1b2c3d \(\d+\.\d+\.\d+\) through the release announcer$/
   );
   assert.deepEqual(ran.left, [], 'the file that held the token is removed');
+  // The token is masked before anything else is done with it, and is on no other line of the log.
+  const lines = ran.output.split('\n');
+  assert.equal(lines.filter((line) => line === `::add-mask::${TOKEN}`).length, 1, ran.output);
+  assert.deepEqual(
+    lines.filter((line) => line.includes(TOKEN) && line !== `::add-mask::${TOKEN}`),
+    []
+  );
 });
 
 test('reads the address without its last slash, so the audience has one slash and not two', () => {
@@ -245,6 +262,12 @@ test('fails the release on a refusal, once, saying the code and the reason', () 
     /\(answer 403, unknown_repository\): The repository is not on the list\. The image is published; roll it by hand/
   );
   assert.equal(ran.summary, '');
+  // A 500 is an answer, not a busy announcer: it is not asked again.
+  const broken = run([[500, { outcome: 'refused', code: 'internal', reason: 'It broke.' }], ANNOUNCED]);
+  assert.equal(broken.status, 1);
+  assert.equal(broken.calls.length, 1);
+  assert.deepEqual(broken.sleeps, []);
+  assert.match(broken.output, /\(answer 500, internal\)/);
   // A 200 that does not say « announced » is not an announcement.
   const odd = run([[200, { outcome: 'refused', code: 'body' }]]);
   assert.equal(odd.status, 1);
